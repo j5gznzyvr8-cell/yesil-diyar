@@ -1,8 +1,8 @@
 extends RefCounted
 ## Oyuncu, düşman, köylü ve yerdeki eşya düğümleri.
 
-const DU = preload("res://scripts/du.gd")
-const CD = preload("res://scripts/chars.gd")
+const DU = preload("res://du.gd")
+const CD = preload("res://chars.gd")
 
 class Player:
 	extends Node2D

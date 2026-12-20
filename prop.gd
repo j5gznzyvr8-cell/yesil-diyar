@@ -3,9 +3,9 @@ extends Node2D
 ## Atlas hazırsa tek doku parçası çizer; değilse çizimi doğrudan yapar.
 ## Gölgesi ayrı bir alt düğümdür (z = -6), güneşle birlikte gölgelendiricide döner.
 
-const DU = preload("res://scripts/du.gd")
-const ART = preload("res://scripts/art.gd")
-const BK = preload("res://scripts/baker.gd")
+const DU = preload("res://du.gd")
+const ART = preload("res://art.gd")
+const BK = preload("res://baker.gd")
 const SH_R := [0.0, 15.0, 12.0, 15.0, 13.0, 0.0, 14.0, 9.0, 10.0, 10.0]
 
 var kind := 1           # 1 ağaç, 2 çam, 3 kaya, 4 çalı, 6 sandık, 7 kaktüs, 8 palmiye, 9 kütük

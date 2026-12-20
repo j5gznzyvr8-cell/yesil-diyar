@@ -3,7 +3,7 @@ extends RefCounted
 ## oyun sırasında her nesne tek bir doku parçası olarak çizilir. Işık sol üstten gelir.
 ## Her çizimde (0,0) nesnenin yere bastığı noktadır.
 
-const DU = preload("res://scripts/du.gd")
+const DU = preload("res://du.gd")
 const LIGHT := Vector2(-0.55, -0.83)
 
 const TREE_PAL := [

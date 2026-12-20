@@ -3,7 +3,7 @@ extends RefCounted
 ## Böylece oyun sırasında her ağaç/ev tek bir dörtgen olarak çizilir; ekran kartı
 ## bunları toplu hâlde çizer ve kare hızı yükselir.
 
-const ART = preload("res://scripts/art.gd")
+const ART = preload("res://art.gd")
 
 static var _tex: Texture2D = null
 static var _regs := {}

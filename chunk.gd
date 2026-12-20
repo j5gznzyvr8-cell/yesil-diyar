@@ -3,9 +3,9 @@ extends Node2D
 ## (iş parçacığında) hesaplanır, renkler gölgelendiricide üretilir. Çimen, çiçek, taş gibi
 ## küçük ayrıntılar atlastan tek düğümde çizilir.
 
-const DU = preload("res://scripts/du.gd")
-const ART = preload("res://scripts/art.gd")
-const BK = preload("res://scripts/baker.gd")
+const DU = preload("res://du.gd")
+const ART = preload("res://art.gd")
+const BK = preload("res://baker.gd")
 const RCW := 256.0
 const N := 37
 

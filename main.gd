@@ -3,19 +3,19 @@ extends Node2D
 ## Açılış ekranı, dünya akışı, oyuncu, düşmanlar, savaş, toplama, köy, görevler,
 ## dükkân, ev ve uyku, hava durumu, gece-gündüz ve güneş gölgeleri, harita, kayıt.
 
-const DU = preload("res://scripts/du.gd")
-const WorldS = preload("res://scripts/world.gd")
-const ChunkS = preload("res://scripts/chunk.gd")
-const PropS = preload("res://scripts/prop.gd")
-const VPropS = preload("res://scripts/vprop.gd")
-const CD = preload("res://scripts/chars.gd")
-const A = preload("res://scripts/actors.gd")
-const FxS = preload("res://scripts/fx.gd")
-const HudS = preload("res://scripts/hud.gd")
-const BK = preload("res://scripts/baker.gd")
-const ART = preload("res://scripts/art.gd")
-const LifeS = preload("res://scripts/life.gd")
-const MapS = preload("res://scripts/map.gd")
+const DU = preload("res://du.gd")
+const WorldS = preload("res://world.gd")
+const ChunkS = preload("res://chunk.gd")
+const PropS = preload("res://prop.gd")
+const VPropS = preload("res://vprop.gd")
+const CD = preload("res://chars.gd")
+const A = preload("res://actors.gd")
+const FxS = preload("res://fx.gd")
+const HudS = preload("res://hud.gd")
+const BK = preload("res://baker.gd")
+const ART = preload("res://art.gd")
+const LifeS = preload("res://life.gd")
+const MapS = preload("res://map.gd")
 
 static var autostart := false
 
@@ -235,7 +235,7 @@ func _build_layers() -> void:
 	pl.layer = 6
 	add_child(pl)
 	post_mat = ShaderMaterial.new()
-	post_mat.shader = load("res://scripts/post.gdshader")
+	post_mat.shader = load("res://post.gdshader")
 	post_rect = ColorRect.new()
 	post_rect.material = post_mat
 	post_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -243,7 +243,7 @@ func _build_layers() -> void:
 	post_rect.visible = false
 	pl.add_child(post_rect)
 	vign_mat = ShaderMaterial.new()
-	vign_mat.shader = load("res://scripts/vignette.gdshader")
+	vign_mat.shader = load("res://vignette.gdshader")
 	vign_rect = ColorRect.new()
 	vign_rect.material = vign_mat
 	vign_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -261,12 +261,12 @@ func _mat(path: String, amp: float) -> ShaderMaterial:
 
 func _build_scene() -> void:
 	shader_mat = ShaderMaterial.new()
-	shader_mat.shader = load("res://scripts/terrain.gdshader")
-	sprite_mat = _mat("res://scripts/sprite.gdshader", 0.0)
-	sway_mat = _mat("res://scripts/sprite.gdshader", 0.026)
-	bush_mat = _mat("res://scripts/sprite.gdshader", 0.014)
-	shadow_mat = _mat("res://scripts/shadow.gdshader", 0.0)
-	shadow_sway_mat = _mat("res://scripts/shadow.gdshader", 0.026)
+	shader_mat.shader = load("res://terrain.gdshader")
+	sprite_mat = _mat("res://sprite.gdshader", 0.0)
+	sway_mat = _mat("res://sprite.gdshader", 0.026)
+	bush_mat = _mat("res://sprite.gdshader", 0.014)
+	shadow_mat = _mat("res://shadow.gdshader", 0.0)
+	shadow_sway_mat = _mat("res://shadow.gdshader", 0.026)
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
 	g.set_color(1, Color(1, 1, 1, 0))

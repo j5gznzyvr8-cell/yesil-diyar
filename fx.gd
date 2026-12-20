@@ -1,7 +1,7 @@
 extends Node2D
 ## Parçacıklar, yüzen yazılar ve su halkaları.
 
-const DU = preload("res://scripts/du.gd")
+const DU = preload("res://du.gd")
 
 var parts: Array = []    # k: 0 kare, 1 kıvılcım, 2 toz, 3 duman, 4 yaprak, 5 kor
 var floats: Array = []

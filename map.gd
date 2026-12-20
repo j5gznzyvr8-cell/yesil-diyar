@@ -3,7 +3,7 @@ extends RefCounted
 ## Arka planda (iş parçacığında) üretilir. Gezilen yerler "keşif" görüntüsüne işlenir;
 ## büyük haritada keşfedilmemiş yerler parşömenle örtülür. Mini harita da bu dokuyu kullanır.
 
-const WorldS = preload("res://scripts/world.gd")
+const WorldS = preload("res://world.gd")
 const N := 512
 const PX := 48.0    # bir harita pikselinin dünya genişliği (1,5 karo)
 const COL := [Color(0.13, 0.3, 0.52), Color(0.27, 0.6, 0.74), Color(0.9, 0.82, 0.6), Color(0.47, 0.72, 0.33),

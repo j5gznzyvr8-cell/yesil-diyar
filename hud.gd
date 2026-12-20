@@ -3,9 +3,9 @@ extends Node2D
 ## mini harita ve büyük harita, saat, bildirimler, sanal joystick ve düğmeler,
 ## konuşma kutusu, dükkân, uyku, duraklatma menüsü. Dokunmaları da burası yorumlar.
 
-const DU = preload("res://scripts/du.gd")
-const CD = preload("res://scripts/chars.gd")
-const MapS = preload("res://scripts/map.gd")
+const DU = preload("res://du.gd")
+const CD = preload("res://chars.gd")
+const MapS = preload("res://map.gd")
 const MINI_SPAN := 106.0
 
 var main
@@ -43,7 +43,7 @@ func _ready() -> void:
 	map_view = MapView.new()
 	map_view.hud = self
 	var mm := ShaderMaterial.new()
-	mm.shader = load("res://scripts/map.gdshader")
+	mm.shader = load("res://map.gdshader")
 	map_view.material = mm
 	add_child(map_view)
 	map_marks = MapMarks.new()

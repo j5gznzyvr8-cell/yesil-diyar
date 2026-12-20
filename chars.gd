@@ -1,7 +1,7 @@
 extends RefCounted
 ## Karakter ve silah çizimi (oyuncu, köylüler). Ayaklar (0,0) noktasında.
 
-const DU = preload("res://scripts/du.gd")
+const DU = preload("res://du.gd")
 
 const WEAPONS := [
 	{"name": "Tahta Kılıç", "type": "sword", "dmg": 1, "cd": 0.36, "range": 24.0, "price": 0, "blade": "d9b48a", "hilt": "8a5a30"},

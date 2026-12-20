@@ -4,8 +4,8 @@ extends Node2D
 ## Bu düğüm havadaki şeyleri çizer (z 15); "ground" yerdekileri, "glow" ise
 ## gece karartmasından etkilenmeyen ışıltıları çizer.
 
-const DU = preload("res://scripts/du.gd")
-const WorldS = preload("res://scripts/world.gd")
+const DU = preload("res://du.gd")
+const WorldS = preload("res://world.gd")
 
 var main
 var ground

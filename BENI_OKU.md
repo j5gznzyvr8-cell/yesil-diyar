@@ -53,8 +53,8 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 
 ## Dosyalar
 
-- `scripts/main.gd` oyun döngüsü · `scripts/hud.gd` arayüz · `scripts/world.gd` dünya üretimi
-- `scripts/art.gd` statik çizimler · `scripts/baker.gd` doku basımı
-- `scripts/chunk.gd`, `terrain.gdshader` arazi · `prop.gd`, `vprop.gd` nesneler ve köy
-- `scripts/life.gd` kuşlar, balıklar, böcekler · `scripts/map.gd` harita
+- `main.gd` oyun döngüsü · `hud.gd` arayüz · `world.gd` dünya üretimi
+- `art.gd` statik çizimler · `baker.gd` doku basımı
+- `chunk.gd`, `terrain.gdshader` arazi · `prop.gd`, `vprop.gd` nesneler ve köy
+- `life.gd` kuşlar, balıklar, böcekler · `map.gd` harita
 - `sprite/shadow/post/vignette/map.gdshader` gölgelendiriciler

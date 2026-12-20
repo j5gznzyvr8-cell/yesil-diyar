@@ -3,9 +3,9 @@ extends Node2D
 ## Ev düğümünün konumu ön cephenin sol alt köşesidir (derinlik sıralaması için).
 ## Gövde atlastan çizilir; geceleri yanan pencereler ve fener camı üstüne eklenir.
 
-const DU = preload("res://scripts/du.gd")
-const ART = preload("res://scripts/art.gd")
-const BK = preload("res://scripts/baker.gd")
+const DU = preload("res://du.gd")
+const ART = preload("res://art.gd")
+const BK = preload("res://baker.gd")
 
 var kind := "house"
 var idx := 0             # ev numarası ya da oyuncu evinin seviyesi
