@@ -1,0 +1,278 @@
+extends RefCounted
+## Oyuncu, düşman, köylü ve yerdeki eşya düğümleri.
+
+const DU = preload("res://scripts/du.gd")
+const CD = preload("res://scripts/chars.gd")
+
+class Player:
+	extends Node2D
+	var pal := CD.make_pal({"skin": "f2c8a0", "hair": "5a3a1e", "shirt": "2f6fd1", "pants": "3b3446", "boots": "5a3a22", "cape": "c23b3b"})
+	var dir := PI / 2.0
+	var walk := 0.0
+	var moving := false
+	var sub := false
+	var atk := 0.0
+	var atk_dur := 0.25
+	var inv_t := 0.0
+	var dying := 0.0
+	var kx := 0.0
+	var wp: Dictionary = CD.WEAPONS[0]
+	var time := 0.0
+	var lantern := false
+
+	func _process(dt: float) -> void:
+		time += dt
+		queue_redraw()
+
+	func _eoc(x: float) -> float:
+		x = clampf(x, 0.0, 1.0)
+		return 1.0 - pow(1.0 - x, 3.0)
+
+	func _draw() -> void:
+		var attacking := atk > 0.0 and dying <= 0.0
+		var p := (1.0 - atk / atk_dur) if attacking else 0.0
+		var lunge := sin(p * PI) * 3.0 if attacking else 0.0
+		var off := Vector2(cos(dir) * lunge, sin(dir) * lunge * 0.6)
+		var blink := inv_t > 0.0 and dying <= 0.0 and int(inv_t * 12.0) % 2 == 0
+		var tilt := 0.0
+		if dying > 0.0:
+			tilt = minf(1.0, dying * 3.0) * PI / 2.0 * (-1.0 if cos(dir) >= 0.0 else 1.0)
+		elif inv_t > 0.8:
+			tilt = (inv_t - 0.8) * 1.6 * (1.0 if kx >= 0.0 else -1.0)
+		modulate.a = 0.4 if blink else (maxf(0.35, 1.0 - dying * 0.5) if dying > 0.0 else 1.0)
+		var up := sin(dir) < -0.3
+		var ang := 0.0
+		var reach := 0.0
+		if attacking:
+			if wp["type"] == "spear":
+				ang = dir
+				reach = -(p / 0.3) * 5.0 if p < 0.3 else -5.0 + _eoc((p - 0.3) / 0.7) * 17.0
+			elif p < 0.22:
+				ang = dir - 1.2 - (p / 0.22) * 0.5
+			else:
+				ang = dir - 1.7 + _eoc((p - 0.22) / 0.78) * 3.3
+		if attacking and up:
+			_arm(off, ang, reach, p)
+		CD.draw(self, Transform2D(0.0, off), {"pal": pal, "dir": dir, "walk": walk, "moving": moving and not attacking and dying <= 0.0,
+			"sub": sub, "tilt": tilt, "time": time, "weapon": null if (attacking or dying > 0.0) else wp, "no_arm": attacking})
+		if attacking and not up:
+			_arm(off, ang, reach, p)
+		if lantern and dying <= 0.0:
+			var lx := -9.0 if cos(dir) >= 0.0 else 9.0
+			var sw := sin(time * 3.0 + walk) * 0.2
+			draw_set_transform(off + Vector2(lx, -13), sw)
+			draw_line(Vector2(0, -6), Vector2(0, -2), Color("2a2230"), 1.2)
+			DU.shapes(self, [["r", -3, -2, 6, 8, 1.5, Color("4a4450")]], 1.6)
+			DU.frr(self, -2, -0.5, 4, 5, 1, Color("ffd877"))
+			draw_set_transform(Vector2.ZERO)
+
+	func _arm(off: Vector2, ang: float, reach: float, p: float) -> void:
+		var s := off + Vector2(cos(dir) * 1.5, -17.0)
+		var h := s + Vector2(cos(ang) * (9.0 + reach), sin(ang) * (7.0 + reach * 0.7) + 3.0)
+		var ln := 33.0 if wp["type"] == "spear" else 22.0
+		if wp["type"] != "spear" and p >= 0.22:
+			var q := (p - 0.22) / 0.78
+			var a0 := maxf(dir - 1.7, ang - 1.1)
+			var al := 0.55 * (1.0 - q) + 0.12
+			var col := Color(wp["glow"]) if wp.has("glow") else Color.WHITE
+			col.a = al
+			_crescent(s + Vector2(0, 3), 14.0, 12.0 + ln, a0, ang, col)
+			_crescent(s + Vector2(0, 3), 6.0 + ln, 12.0 + ln, maxf(a0, ang - 0.35), ang, Color(1, 1, 1, 0.85))
+		elif wp["type"] == "spear" and p > 0.3:
+			for o in [-5.0, 0.0, 5.0]:
+				var ov: Vector2 = Vector2(-sin(dir), cos(dir)) * o
+				draw_line(h + ov, h + ov + Vector2(cos(dir), sin(dir)) * (ln + 8.0), Color(1, 1, 1, 0.6 * (1.0 - p)), 2.0, true)
+		draw_line(s, h, DU.OUT, 6.6, true)
+		draw_line(s, h, pal["shirtD"], 4.2, true)
+		CD.weapon(self, Transform2D.IDENTITY, h.x, h.y, ang, wp, 1.0)
+		DU.shapes(self, [["c", h.x, h.y, 2.5, pal["skin"]]], 2.0)
+
+	func _crescent(c: Vector2, r1: float, r2: float, a0: float, a1: float, col: Color) -> void:
+		if a1 - a0 < 0.02:
+			return
+		var pts := PackedVector2Array()
+		for i in 9:
+			var a := lerpf(a0, a1, i / 8.0)
+			pts.append(c + Vector2(cos(a), sin(a)) * r2)
+		for i in 9:
+			var a := lerpf(a1, a0, i / 8.0)
+			pts.append(c + Vector2(cos(a), sin(a)) * r1)
+		draw_colored_polygon(pts, col)
+
+
+class Enemy:
+	extends Node2D
+	var type := "slime"
+	var hp := 3
+	var max_hp := 3
+	var r := 11.0
+	var sp := 55.0
+	var atk := 1
+	var sight := 210.0
+	var vel := Vector2.ZERO
+	var t := 0.0
+	var flash := 0.0
+	var wa := 0.0
+	var wt := 0.0
+	var idle := false
+	var fade := 1.0
+	var sub := false
+	var spawn := 0.0
+	var dying := -1.0
+	var coin_mul := 1.0
+	var last_ph := 0.0
+	var target := Vector2.ZERO
+
+	func _process(_dt: float) -> void:
+		if dying >= 0.0:
+			var p := clampf(dying / 0.4, 0.0, 1.0)
+			scale = Vector2(1.0 + p * 0.7, maxf(0.05, 1.0 - p * 0.85))
+			modulate.a = 1.0 - p
+		elif spawn < 1.0:
+			if type == "shadow":
+				modulate.a = spawn
+			elif type == "golem":
+				scale = Vector2(1, clampf(spawn * 1.2, 0.05, 1.0))
+			else:
+				var c1 := 1.70158
+				var s := maxf(0.02, 1.0 + (c1 + 1.0) * pow(spawn - 1.0, 3.0) + c1 * pow(spawn - 1.0, 2.0))
+				scale = Vector2(s, s)
+		else:
+			scale = Vector2.ONE
+			modulate.a = fade
+		queue_redraw()
+
+	func _draw() -> void:
+		var fl := flash > 0.0 or dying >= 0.0
+		if type == "slime":
+			var hop := 0.0 if sub else maxf(0.0, sin(t * 7.0))
+			var y := -hop * 8.0
+			var sx := 1.0 + (1.0 - hop) * 0.14 - hop * 0.06
+			var sy := 0.8 + hop * 0.2
+			var cy := y - r * sy * 0.78
+			if not sub:
+				DU.fe(self, 1, 1, r * 0.9, r * 0.33, Color(0.055, 0.1, 0.16, 0.22))
+			var body := DU.ell(0, cy, r * sx, r * sy, 0.0, 22)
+			var q := body.duplicate()
+			q.append(body[0])
+			draw_polyline(q, Color("123018"), 2.6, true)
+			var cols := PackedColorArray()
+			for i in body.size():
+				var k := clampf((body[i].y - (cy - r * sy)) / (2.0 * r * sy) + (body[i].x + r) / (6.0 * r), 0.0, 1.0)
+				cols.append(Color.WHITE if fl else Color("b4f7a2").lerp(Color("2f8c37"), k))
+			draw_polygon(body, cols)
+			if not fl:
+				DU.fe(self, 0, cy, r * sx * 0.7, r * sy * 0.6, Color(0.35, 0.77, 0.33, 0.55))
+			DU.fe(self, -r * 0.38, cy - r * 0.42, r * 0.32, r * 0.18, Color(1, 1, 1, 0.75), -0.5)
+			var a := (target - position).angle()
+			var lx := cos(a) * 1.4
+			var ly := sin(a) * 0.8
+			for s in [-1.0, 1.0]:
+				DU.fe(self, s * 3.6 + lx, cy + 0.5 + ly, 1.9, 2.6, Color("12301a"))
+				DU.fc(self, s * 3.6 + lx + 0.6, cy - 0.5 + ly, 0.7, Color.WHITE)
+			draw_arc(Vector2(lx, cy + 3.5 + ly), 2.0, 0.3, PI - 0.3, 6, Color("12301a"), 1.1, true)
+			if sub:
+				DU.fe(self, 0, -2, r + 3, (r + 3) * 0.35, Color(0.27, 0.66, 0.8, 0.8))
+				draw_polyline(DU.ell(0, -3, r + 3, (r + 3) * 0.35), Color(1, 1, 1, 0.5), 1.2, true)
+		elif type == "shadow":
+			var y := -14.0 + sin(t * 3.0) * 3.0
+			var pts := PackedVector2Array()
+			for i in 9:
+				var aa := PI + PI * i / 8.0
+				pts.append(Vector2(cos(aa) * 12.0, y - 4.0 + sin(aa) * 12.0))
+			for i in 5:
+				pts.append(Vector2(12.0 - i * 6.0, y + 11.0 + (-4.0 if i % 2 else 0.0) + sin(t * 8.0 + i) * 1.6))
+			DU.fc(self, 0, y - 2, 22, Color(0.55, 0.31, 1.0, 0.12))
+			var q := pts.duplicate()
+			q.append(pts[0])
+			draw_polyline(q, Color("0d0618"), 2.6, true)
+			var cols := PackedColorArray()
+			for p in pts:
+				cols.append(Color.WHITE if fl else Color("6a3cc0").lerp(Color("1e0f3a"), clampf((p.y - (y - 16.0)) / 28.0, 0.0, 1.0)))
+			draw_polygon(pts, cols)
+			DU.fe(self, -4, y - 10, 3.5, 2, Color(1, 1, 1, 0.25), -0.5)
+			DU.fc(self, -4, y - 4, 4.5, Color(1, 0.3, 0.43, 0.35))
+			DU.fc(self, 4, y - 4, 4.5, Color(1, 0.3, 0.43, 0.35))
+			DU.fe(self, -4, y - 4, 2.4, 3, Color("ff4d6d"))
+			DU.fe(self, 4, y - 4, 2.4, 3, Color("ff4d6d"))
+		else:
+			var st := sin(t * 4.0) * 1.5
+			var B := Color.WHITE if fl else Color("959aa2")
+			var B2 := Color.WHITE if fl else Color("adb1b8")
+			DU.fe(self, 1, 2, 17, 5.5, Color(0.055, 0.1, 0.16, 0.25))
+			DU.shapes(self, [["r", -10, -4 + st, 8, 11, 2, B], ["r", 2, -4 - st, 8, 11, 2, B],
+				["r", -21, -27 - st, 8, 18, 3, B], ["r", 13, -27 + st, 8, 18, 3, B],
+				["r", -15, -30, 30, 27, 7, B2], ["r", -10, -42, 20, 15, 5, B2]], 2.8, Color("24232b"))
+			DU.fe(self, -6, -27, 7, 3, Color("6dbf5a"))
+			DU.fe(self, 8, -39, 4.5, 2, Color("6dbf5a"))
+			DU.frr(self, -13, -28, 26, 4, 2, Color(1, 1, 1, 0.2))
+			draw_polyline(PackedVector2Array([Vector2(-5, -18), Vector2(0, -12), Vector2(5, -18)]), Color("5ff2ff"), 1.6, true)
+			DU.fc(self, 0, -15, 7, Color(0.37, 0.95, 1.0, 0.15))
+			DU.frr(self, -6, -37, 4, 3, 1, Color("5ff2ff"))
+			DU.frr(self, 2, -37, 4, 3, 1, Color("5ff2ff"))
+		if hp < max_hp and dying < 0.0:
+			var w := r * 2.0 + 8.0
+			var yy := -52.0 if type == "golem" else (-36.0 if type == "shadow" else -(r * 2.0 + 12.0))
+			DU.frr(self, -w / 2.0 - 1.5, yy - 1.5, w + 3.0, 7, 3.5, DU.OUT)
+			DU.frr(self, -w / 2.0, yy, maxf(2.0, w * hp / max_hp), 4, 2, Color("ff5b6b"))
+
+
+class Npc:
+	extends Node2D
+	var id := "muhtar"
+	var pal: Dictionary
+	var face := PI / 2.0
+	var wave := false
+	var arm_a := -99.0
+	var badge := 0   # 0 yok, 1 görev (!), 2 hazır (✓)
+	var time := 0.0
+
+	func _process(dt: float) -> void:
+		time += dt
+		queue_redraw()
+
+	func _draw() -> void:
+		var o := {"pal": pal, "dir": face, "walk": 0.0, "moving": false, "time": time + position.x * 0.01, "wave": wave}
+		if arm_a > -90.0:
+			o["arm_a"] = arm_a
+		DU.fe(self, 1, 1, 9, 3.3, Color(0.055, 0.1, 0.16, 0.22))
+		CD.draw(self, Transform2D.IDENTITY, o)
+		if badge > 0:
+			var by := -54.0 + sin(time * 4.0) * 2.5
+			DU.shapes(self, [["c", 0, by, 9.5, Color("3fbf5f") if badge == 2 else Color("ffc933")]], 2.6)
+			DU.fc(self, -3, by - 3, 2.5, Color(1, 1, 1, 0.4))
+			if badge == 2:
+				draw_polyline(PackedVector2Array([Vector2(-4, by), Vector2(-1, by + 3), Vector2(4.5, by - 3.5)]), Color.WHITE, 2.4, true)
+			else:
+				draw_line(Vector2(0, by - 5), Vector2(0, by + 1), Color.WHITE, 2.6, true)
+				DU.fc(self, 0, by + 4.2, 1.4, Color.WHITE)
+		if id == "tuccar":
+			var cy := -78.0 + sin(time * 3.0) * 2.0
+			DU.shapes(self, [["c", 28, cy, 8, Color("e0a82e")]], 2.0)
+			DU.fc(self, 28, cy, 5.8, Color("ffd34d"))
+			draw_rect(Rect2(27, cy - 3.5, 2, 7), Color("e0a82e"))
+
+
+class Item:
+	extends Node2D
+	var kind := "coin"
+	var val := 1
+	var vel := Vector2.ZERO
+	var t := 0.0
+
+	func _process(_dt: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		var y := -5.0 - absf(sin(t * 5.0)) * 3.0
+		DU.fe(self, 0, 1, 4.5, 1.8, Color(0, 0, 0, 0.2))
+		if kind == "coin":
+			var sq := absf(cos(t * 4.0))
+			DU.shapes(self, [["e", 0, y, 5.2 * sq + 0.8, 5.2, 0.0, Color("f2b830")]], 2.0)
+			DU.fe(self, 0, y, 3.3 * sq + 0.4, 3.4, Color("ffdf6e"))
+		elif kind == "gel":
+			DU.shapes(self, [["e", 0, y, 5.5, 4.8, 0.0, Color("7fe07a")]], 2.0)
+			DU.fc(self, -1.6, y - 1.6, 1.4, Color("e0ffd9"))
+		else:
+			DU.shapes(self, [["e", 0, y, 5.5, 4.2, 0.0, Color("9a9ca1")]], 2.0)
+			DU.fe(self, -1.5, y - 1.5, 2, 1.2, Color("c8cacf"))

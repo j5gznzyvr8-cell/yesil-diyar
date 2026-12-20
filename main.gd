@@ -1,0 +1,1875 @@
+extends Node2D
+## Yeşil Diyar — ana oyun döngüsü
+## Açılış ekranı, dünya akışı, oyuncu, düşmanlar, savaş, toplama, köy, görevler,
+## dükkân, ev ve uyku, hava durumu, gece-gündüz ve güneş gölgeleri, harita, kayıt.
+
+const DU = preload("res://scripts/du.gd")
+const WorldS = preload("res://scripts/world.gd")
+const ChunkS = preload("res://scripts/chunk.gd")
+const PropS = preload("res://scripts/prop.gd")
+const VPropS = preload("res://scripts/vprop.gd")
+const CD = preload("res://scripts/chars.gd")
+const A = preload("res://scripts/actors.gd")
+const FxS = preload("res://scripts/fx.gd")
+const HudS = preload("res://scripts/hud.gd")
+const BK = preload("res://scripts/baker.gd")
+const ART = preload("res://scripts/art.gd")
+const LifeS = preload("res://scripts/life.gd")
+const MapS = preload("res://scripts/map.gd")
+
+static var autostart := false
+
+const TILE := 32
+const RCW := 256
+const DAY := 300.0
+const SAVE_PATH := "user://kayit.json"
+const SET_PATH := "user://ayarlar.json"
+const ETYPES := {
+	"slime": {"hp": 3, "sp": 55.0, "r": 11.0, "atk": 1, "sight": 210.0, "c0": 1, "c1": 3},
+	"shadow": {"hp": 4, "sp": 88.0, "r": 12.0, "atk": 2, "sight": 270.0, "c0": 2, "c1": 5},
+	"golem": {"hp": 9, "sp": 38.0, "r": 16.0, "atk": 2, "sight": 190.0, "c0": 4, "c1": 8},
+}
+const QUESTS := [
+	{"t": "Kışa Hazırlık", "kind": "wood", "goal": 10,
+		"d": "Hoş geldin yolcu! Ben Arda, bu köyün muhtarıyım. Meydanın güneyindeki kulübe artık senin; akşam olunca orada uyuyabilirsin.\nKöyümüz kışa hazırlanıyor. Bana 10 odun getirir misin? Ağaçlara vurarak odun toplayabilirsin."},
+	{"t": "Yıkık Duvar", "kind": "stone", "goal": 6,
+		"d": "Köy duvarı çatladı. Kayalardan 6 taş getir. Tepelerde bolca kaya bulursun."},
+	{"t": "Balçık İstilası", "kind": "slime", "goal": 8,
+		"d": "Balçıklar tarlalarımızı yiyor! Köyün dışında 8 balçık yen."},
+	{"t": "Kayıp Hazine", "kind": "chest", "goal": 1,
+		"d": "Atalarımız diyarın dört bir yanına sandıklar saklamış. Uzaklara git, bir tane bul ve aç."},
+	{"t": "Gece Bekçisi", "kind": "shadow", "goal": 5,
+		"d": "Hava kararınca mor gölgeler ortaya çıkar. 5 gölge yen ve köyümüzü koru."},
+	{"t": "Taş Devler", "kind": "golem", "goal": 3,
+		"d": "Tepelerde taş golemler uyanmış. 3 tanesini yen. Dikkat et, çok sağlamlar!"},
+	{"t": "Ufkun Ötesi", "kind": "far", "goal": 120,
+		"d": "Gerçek bir kâşif ol: köyden en az 120 adım uzağa git, sonra dönüp bana anlat."},
+]
+const UPGRADES := [
+	{"key": "hp", "name": "Dayanıklılık", "desc": "Her seviye +1 kalp", "costs": [40, 80, 140, 220]},
+	{"key": "pow", "name": "Güç", "desc": "Her seviye +1 hasar", "costs": [60, 130, 240]},
+	{"key": "spd", "name": "Çeviklik", "desc": "Her seviye %8 daha hızlı", "costs": [30, 70, 120]},
+	{"key": "mag", "name": "Mıknatıs", "desc": "Eşyaları uzaktan çeker", "costs": [25, 60]},
+]
+const WEAPON_NOTE := ["", "", "Ağaçları 2 kat hızlı keser", "Uzun menzil", "Işıldar", "Alev saçar"]
+const HOUSE_LV := [
+	{},
+	{"name": "Kulübe", "desc": "Küçük ama senin. Sobası ve yatağı var."},
+	{"name": "Ev", "desc": "Taş temelli, bahçeli, sıcacık bir ev.", "wood": 25, "stone": 10, "coin": 40},
+	{"name": "Konak", "desc": "İki katlı, bayraklı; köyün en güzel evi!", "wood": 50, "stone": 30, "coin": 120},
+]
+
+var QL: Array = QUESTS
+var UPL: Array = UPGRADES
+var WNOTE: Array = WEAPON_NOTE
+var state := "loading"           # loading, title, play
+var has_save := false
+var world
+var terrain_layer: Node2D
+var ysort: Node2D
+var ground_fx
+var fx
+var hud
+var life
+var glow
+var map
+var cam: Camera2D
+var canvas_mod: CanvasModulate
+var player
+var shader_mat: ShaderMaterial
+var sprite_mat: ShaderMaterial
+var sway_mat: ShaderMaterial
+var bush_mat: ShaderMaterial
+var shadow_mat: ShaderMaterial
+var shadow_sway_mat: ShaderMaterial
+var post_mat: ShaderMaterial
+var vign_mat: ShaderMaterial
+var post_rect: ColorRect
+var vign_rect: ColorRect
+var rain_node
+var light_tex: GradientTexture2D
+var lights: Array = []
+var halos: Array = []
+var player_light: PointLight2D
+var village: Array = []
+var phouse_node
+var npcs: Array = []
+var chunks := {}
+var chunk_jobs := {}
+var prop_at := {}
+var bush_regrow: Array = []
+var enemies: Array = []
+var items: Array = []
+
+var play_time := DAY * 0.1
+var real_time := 0.0
+var last_dt := 0.016
+var inv := {"coin": 0, "wood": 0, "stone": 0, "berry": 0, "gel": 0}
+var hp := 10
+var max_hp := 10
+var bonus := 0
+var weapon_i := 0
+var owned: Array = [true, false, false, false, false, false]
+var up := {"hp": 0, "pow": 0, "spd": 0, "mag": 0}
+var lantern := false
+var house_lv := 1
+var rest_t := 0.0
+var qi := 0
+var qc := 0.0
+var kb := Vector2.ZERO
+var atk_cd := 0.0
+var hit_t := 0.0
+var hit_stop := 0.0
+var shake := 0.0
+var spawn_t := 0.0
+var save_t := 5.0
+var regrow_t := 1.0
+var explore_t := 0.0
+var fog_t := 0.0
+var last_zone := -1
+var step_i := 0
+var dialog = null
+var shop = null
+var sleep_fx = null
+var map_open := false
+var map_zoom := 2.0
+var map_center := Vector2(128, 128)
+var toast_text := ""
+var toast_t := 0.0
+var attack_held := false
+var rain := 0.0
+var rain_target := 0.0
+var rain_t := 90.0
+var wet := 0.0
+var guide := {}
+var guide_t := 0.0
+var guide_job := {}
+var guide_task := -1
+
+var vib_on := true
+var show_fps := false
+var guide_on := true
+var gfx := 1                      # 0 Düşük, 1 Orta, 2 Yüksek
+var paused := false
+var paused_at := 0.0
+var GFX_NAMES := ["Düşük", "Orta", "Yüksek"]
+var GFX_DESC := ["En akıcı, pil dostu", "Dengeli görüntü ve hız", "Tüm efektler, en gerçekçi görüntü"]
+
+
+# ============================================================ kurulum
+func _ready() -> void:
+	randomize()
+	_load_settings()
+	_build_layers()
+	if not BK.tried():
+		await _bake()
+	world = WorldS.new()
+	var s := _load()
+	if s.is_empty():
+		world.setup(randi() % 1000000000)
+	has_save = not s.is_empty()
+	_build_scene()
+	map = MapS.new()
+	map.start(world, _fog_from_save(s))
+	if has_save:
+		_apply_save(s)
+	else:
+		player.position = WorldS.SPAWN
+	world.play_time = play_time
+	cam.position = player.position
+	cam.reset_smoothing()
+	get_viewport().size_changed.connect(_on_resize)
+	_on_resize()
+	apply_gfx()
+	_update_chunks(true)
+	if autostart:
+		autostart = false
+		start_play()
+	else:
+		state = "title"
+		cam.position_smoothing_enabled = false
+
+
+## Bütün statik çizimleri bir kez dokuya basar
+func _bake() -> void:
+	var pl := BK.plan()
+	if pl.is_empty():
+		BK.set_result(null)
+		return
+	var vp := SubViewport.new()
+	vp.size = pl["size"]
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var cv = BK.Canvas.new()
+	cv.items = pl["items"]
+	cv.sc = pl["sc"]
+	vp.add_child(cv)
+	add_child(vp)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := vp.get_texture().get_image()
+	vp.queue_free()
+	if img == null or img.is_empty():
+		BK.set_result(null)
+		return
+	img.generate_mipmaps()
+	BK.set_result(ImageTexture.create_from_image(img))
+
+
+func _build_layers() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	hud = HudS.new()
+	hud.main = self
+	layer.add_child(hud)
+	var rl := CanvasLayer.new()
+	rl.layer = 5
+	add_child(rl)
+	rain_node = Rain.new()
+	rain_node.main = self
+	rl.add_child(rain_node)
+	var pl := CanvasLayer.new()
+	pl.layer = 6
+	add_child(pl)
+	post_mat = ShaderMaterial.new()
+	post_mat.shader = load("res://scripts/post.gdshader")
+	post_rect = ColorRect.new()
+	post_rect.material = post_mat
+	post_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	post_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	post_rect.visible = false
+	pl.add_child(post_rect)
+	vign_mat = ShaderMaterial.new()
+	vign_mat.shader = load("res://scripts/vignette.gdshader")
+	vign_rect = ColorRect.new()
+	vign_rect.material = vign_mat
+	vign_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vign_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vign_rect.visible = false
+	pl.add_child(vign_rect)
+
+
+func _mat(path: String, amp: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(path)
+	m.set_shader_parameter("amp", amp)
+	return m
+
+
+func _build_scene() -> void:
+	shader_mat = ShaderMaterial.new()
+	shader_mat.shader = load("res://scripts/terrain.gdshader")
+	sprite_mat = _mat("res://scripts/sprite.gdshader", 0.0)
+	sway_mat = _mat("res://scripts/sprite.gdshader", 0.026)
+	bush_mat = _mat("res://scripts/sprite.gdshader", 0.014)
+	shadow_mat = _mat("res://scripts/shadow.gdshader", 0.0)
+	shadow_sway_mat = _mat("res://scripts/shadow.gdshader", 0.026)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	g.add_point(0.45, Color(1, 1, 1, 0.55))
+	light_tex = GradientTexture2D.new()
+	light_tex.gradient = g
+	light_tex.fill = GradientTexture2D.FILL_RADIAL
+	light_tex.fill_from = Vector2(0.5, 0.5)
+	light_tex.fill_to = Vector2(1.0, 0.5)
+	light_tex.width = 128
+	light_tex.height = 128
+
+	terrain_layer = Node2D.new()
+	terrain_layer.z_index = -10
+	add_child(terrain_layer)
+	ground_fx = FxS.new()
+	ground_fx.z_index = -5
+	add_child(ground_fx)
+	ysort = Node2D.new()
+	ysort.y_sort_enabled = true
+	ysort.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(ysort)
+	fx = FxS.new()
+	fx.z_index = 20
+	add_child(fx)
+	life = LifeS.new()
+	life.main = self
+	add_child(life)
+	canvas_mod = CanvasModulate.new()
+	add_child(canvas_mod)
+	cam = Camera2D.new()
+	cam.position_smoothing_enabled = true
+	cam.position_smoothing_speed = 6.0
+	add_child(cam)
+	cam.make_current()
+	var gl := CanvasLayer.new()
+	gl.layer = 1
+	gl.follow_viewport_enabled = true
+	add_child(gl)
+	glow = LifeS.Glow.new()
+	glow.life = life
+	glow.tex = light_tex
+	var am := CanvasItemMaterial.new()
+	am.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow.material = am
+	gl.add_child(glow)
+	life.glow = glow
+
+	# köy
+	for i in world.houses.size():
+		var h: Dictionary = world.houses[i]
+		var v = _vprop("house", Vector2(h["X"], h["Y"] + h["Hp"]))
+		v.idx = i
+		_add_light(Vector2(h["X"] + h["Wp"] / 2.0, h["Y"] + h["wt"] + 24.0), 95.0, Color(1, 0.77, 0.43), 0.9, false)
+		lights[lights.size() - 1]["win"] = true
+		for wn in ART.house_wins(i):
+			halos.append({"p": Vector2(h["X"] + wn.x + 12.0, h["Y"] + wn.y + 10.0), "r": 26.0, "c": Color(1, 0.7, 0.35, 0.5)})
+	var ph: Dictionary = world.phouse
+	phouse_node = _vprop("phouse", Vector2(ph["X"], ph["Y"] + ph["Hp"]))
+	phouse_node.idx = house_lv
+	_add_light(Vector2(ph["X"] + 48.0, ph["Y"] + 70.0), 95.0, Color(1, 0.77, 0.43), 0.8, false)
+	lights[lights.size() - 1]["win"] = true
+	for p in world.props:
+		_vprop(p["k"], Vector2(p["x"], p["y"]))
+		if p["k"] == "lamp":
+			_add_light(Vector2(p["x"], p["y"] - 46.0), 120.0, Color(1, 0.8, 0.5), 0.95, false)
+			halos.append({"p": Vector2(p["x"], p["y"] - 47.0), "r": 46.0, "c": Color(1, 0.78, 0.45, 0.6)})
+	_vprop("stall", Vector2(112, 52))
+	_vprop("fire", WorldS.FIRE)
+	_add_light(WorldS.FIRE + Vector2(0, -6), 230.0, Color(1, 0.62, 0.3), 1.1, true)
+	halos.append({"p": WorldS.FIRE + Vector2(0, -10), "r": 95.0, "c": Color(1, 0.55, 0.2, 0.55), "fire": true})
+
+	var arda = A.Npc.new()
+	arda.id = "muhtar"
+	arda.pal = CD.make_pal({"skin": "e9b98f", "hair": "eeeae2", "shirt": "6a4a9a", "pants": "4a3b5a", "boots": "3a2a1a", "beard": true})
+	arda.position = world.npc_pos[0]
+	ysort.add_child(arda)
+	var tolga = A.Npc.new()
+	tolga.id = "tuccar"
+	tolga.pal = CD.make_pal({"skin": "d29c72", "hair": "3b2a1a", "shirt": "3f8f7c", "pants": "4a3b2a", "hat": "8a5a2e", "stache": true})
+	tolga.position = world.npc_pos[1]
+	ysort.add_child(tolga)
+	npcs = [arda, tolga]
+
+	player = A.Player.new()
+	ysort.add_child(player)
+	player_light = _add_light(Vector2.ZERO, 125.0, Color(1, 0.84, 0.63), 0.85, false)
+
+
+func _vprop(kind: String, pos: Vector2):
+	var v = VPropS.new()
+	v.kind = kind
+	v.position = pos
+	v.mat_sprite = sprite_mat
+	v.mat_shadow = shadow_mat
+	ysort.add_child(v)
+	village.append(v)
+	return v
+
+
+func _add_light(pos: Vector2, radius: float, col: Color, energy: float, is_fire: bool) -> PointLight2D:
+	var l := PointLight2D.new()
+	l.texture = light_tex
+	l.texture_scale = radius / 64.0
+	l.color = col
+	l.energy = 0.0
+	l.position = pos
+	add_child(l)
+	lights.append({"l": l, "e": energy, "fire": is_fire})
+	return l
+
+
+func _on_resize() -> void:
+	hud.update_safe()
+	var v := get_viewport_rect().size
+	var z := clampf(minf(v.x, v.y) / 640.0, 1.0, 1.25)
+	cam.zoom = Vector2(z, z)
+
+
+func to_screen(p: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform() * p
+
+
+# ============================================================ açılış
+func start_play() -> void:
+	state = "play"
+	cam.position_smoothing_enabled = true
+	cam.position = player.position + Vector2(0, -10)
+	cam.reset_smoothing()
+	if not has_save:
+		get_tree().create_timer(0.8).timeout.connect(_talk_arda)
+
+
+func new_world() -> void:
+	var path := ProjectSettings.globalize_path(SAVE_PATH)
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(path)
+	autostart = true
+	get_tree().reload_current_scene()
+
+
+func _exit_tree() -> void:
+	for k in chunk_jobs:
+		WorkerThreadPool.wait_for_task_completion(chunk_jobs[k]["id"])
+	chunk_jobs.clear()
+	if guide_task != -1:
+		WorkerThreadPool.wait_for_task_completion(guide_task)
+		guide_task = -1
+	if map != null and map.task != -1:
+		WorkerThreadPool.wait_for_task_completion(map.task)
+		map.task = -1
+
+
+# ============================================================ zaman, güneş ve ışık
+func day_f() -> float:
+	return fposmod(play_time / DAY, 1.0)
+
+
+func day_num() -> int:
+	return int(play_time / DAY) + 1
+
+
+func sun_h() -> float:
+	return sin(day_f() * TAU)
+
+
+func darkness() -> float:
+	return clampf(-sun_h() * 1.5 + 0.15, 0.0, 1.0) * 0.8
+
+
+func clock_text() -> String:
+	var h := fposmod(day_f() * 24.0 + 6.0, 24.0)
+	return "%02d:%02d" % [int(h), int(fmod(h, 1.0) * 6.0) * 10]
+
+
+func ambient() -> Color:
+	var s := sun_h()
+	var day := Color(1, 1, 1)
+	var gold := Color(1, 0.84, 0.66)
+	var dusk := Color(0.745, 0.52, 0.66)
+	var night := Color(0.2, 0.26, 0.5) if gfx > 0 else Color(0.42, 0.46, 0.66)
+	var c := night
+	if s > 0.35:
+		c = day
+	elif s > 0.08:
+		c = gold.lerp(day, (s - 0.08) / 0.27)
+	elif s > -0.12:
+		c = dusk.lerp(gold, (s + 0.12) / 0.2)
+	elif s > -0.42:
+		c = night.lerp(dusk, (s + 0.42) / 0.3)
+	return c.lerp(c * Color(0.72, 0.76, 0.86), rain)
+
+
+func _update_sun() -> void:
+	var f := day_f()
+	var s := sun_h()
+	var dayw := clampf(s * 3.0 + 0.2, 0.0, 1.0)
+	var dir := Vector2(0.35, 0.6).normalized()
+	var ln := 0.5
+	if s > -0.05:
+		dir = Vector2(lerpf(-1.0, 1.0, clampf(f / 0.5, 0.0, 1.0)), 0.55).normalized()
+		ln = clampf(0.34 / maxf(s, 0.2), 0.3, 1.6)
+	var st := (0.24 * dayw + 0.08 * (1.0 - dayw)) * (1.0 - rain * 0.7)
+	for m in [shadow_mat, shadow_sway_mat]:
+		m.set_shader_parameter("sv", dir * ln)
+		m.set_shader_parameter("strength", st)
+	shader_mat.set_shader_parameter("sun_dir", dir)
+	shader_mat.set_shader_parameter("sun_h", maxf(s, 0.35) if s > -0.05 else 0.5)
+	shader_mat.set_shader_parameter("day", dayw * (1.0 - rain * 0.6))
+	shader_mat.set_shader_parameter("cloud_off", Vector2(real_time * 0.004, real_time * 0.0025))
+	shader_mat.set_shader_parameter("cloud_amt", 0.3 + rain * 0.7)
+	shader_mat.set_shader_parameter("wet", wet)
+	var sky := Color(0.55, 0.75, 0.95).lerp(Color(1.0, 0.7, 0.5), clampf(1.0 - s * 3.0, 0.0, 1.0) * dayw)
+	shader_mat.set_shader_parameter("sky", Vector3(sky.r, sky.g, sky.b))
+	var n := clampf(darkness() / 0.6, 0.0, 1.0)
+	if post_rect.visible:
+		post_mat.set_shader_parameter("night", n)
+		post_mat.set_shader_parameter("warm", clampf(1.0 - absf(s - 0.15) * 4.0, 0.0, 1.0) * (1.0 - rain))
+		post_mat.set_shader_parameter("rays", clampf(1.0 - absf(s - 0.2) * 3.5, 0.0, 1.0) * (1.0 - rain))
+		post_mat.set_shader_parameter("ray_dir", Vector2(-dir.x * 0.8, 0.6).normalized())
+		post_mat.set_shader_parameter("rain", rain)
+	if vign_rect.visible:
+		vign_mat.set_shader_parameter("night", n)
+
+
+func _update_lights() -> void:
+	canvas_mod.color = ambient()
+	var n := clampf(darkness() / 0.6, 0.0, 1.0)
+	var fl := sin(real_time * 13.0) * 0.08 + sin(real_time * 7.3) * 0.05
+	for d in lights:
+		var l: PointLight2D = d["l"]
+		if d["fire"]:
+			l.energy = d["e"] * (0.25 + n) * (1.0 + fl)
+		else:
+			l.energy = d["e"] * n
+		l.visible = gfx > 0 and l.energy > 0.01 and (l == player_light or l.position.distance_squared_to(cam.position) < 640000.0)
+		if gfx == 1 and d.get("win", false):
+			l.visible = false
+	player_light.position = player.position + Vector2(0, -10)
+	player_light.texture_scale = (210.0 if lantern else 125.0) / 64.0
+	player.lantern = lantern
+	for v in village:
+		v.night = n
+
+
+func _update_weather(dt: float) -> void:
+	rain_t -= dt
+	if rain_t <= 0.0:
+		rain_target = 1.0 if randf() < 0.28 else 0.0
+		rain_t = randf_range(60.0, 140.0) if rain_target > 0.0 else randf_range(120.0, 260.0)
+	rain = move_toward(rain, rain_target, dt * 0.08)
+	wet = move_toward(wet, rain, dt * 0.05)
+	if rain > 0.2 and randf() < dt * rain * 16.0:
+		var p: Vector2 = player.position + Vector2(randf_range(-220, 220), randf_range(-300, 260))
+		ground_fx.ring(p, randf_range(6.0, 10.0), Color(0.85, 0.92, 1.0), 0.45, 1.0)
+
+
+# ============================================================ dünya akışı (arka planda)
+func _update_chunks(all: bool) -> void:
+	var vs := get_viewport_rect().size / cam.zoom
+	var cp := cam.get_screen_center_position() if state != "loading" else cam.position
+	var c0 := Vector2i(floori((cp.x - vs.x / 2.0) / RCW), floori((cp.y - vs.y / 2.0) / RCW))
+	var c1 := Vector2i(floori((cp.x + vs.x / 2.0) / RCW), floori((cp.y + vs.y / 2.0) / RCW))
+	# biten işler
+	var built := 0
+	for k in chunk_jobs.keys():
+		var j: Dictionary = chunk_jobs[k]
+		if built < 1 and WorkerThreadPool.is_task_completed(j["id"]):
+			WorkerThreadPool.wait_for_task_completion(j["id"])
+			chunk_jobs.erase(k)
+			if not chunks.has(k) and k.x >= c0.x - 2 and k.x <= c1.x + 2 and k.y >= c0.y - 2 and k.y <= c1.y + 2:
+				_finish_chunk(k, j["img"])
+				built += 1
+	for cy in range(c0.y - 1, c1.y + 2):
+		for cx in range(c0.x - 1, c1.x + 2):
+			var k := Vector2i(cx, cy)
+			if chunks.has(k):
+				continue
+			var visible_now := cx >= c0.x and cx <= c1.x and cy >= c0.y and cy <= c1.y
+			if visible_now or all:
+				var img: Image = null
+				if chunk_jobs.has(k):
+					var j: Dictionary = chunk_jobs[k]
+					WorkerThreadPool.wait_for_task_completion(j["id"])
+					chunk_jobs.erase(k)
+					img = j["img"]
+				else:
+					var job := {"c": k, "img": null}
+					world.chunk_data(job)
+					img = job["img"]
+				_finish_chunk(k, img)
+			elif not chunk_jobs.has(k) and chunk_jobs.size() < 4:
+				var job := {"c": k, "img": null}
+				job["id"] = WorkerThreadPool.add_task(Callable(world, "chunk_data").bind(job))
+				chunk_jobs[k] = job
+	for k in chunks.keys():
+		if k.x < c0.x - 2 or k.x > c1.x + 2 or k.y < c0.y - 2 or k.y > c1.y + 2 or (chunks.size() > 40 and (k.x < c0.x - 1 or k.x > c1.x + 1 or k.y < c0.y - 1 or k.y > c1.y + 1)):
+			_unload_chunk(k)
+
+
+func _variant(o: int, tx: int, ty: int) -> int:
+	var s: float = world.hash3(tx, ty, 11)
+	match o:
+		1:
+			if world.biome(tx, ty) == 4:
+				return 0 if s < 0.5 else (2 if s < 0.86 else 3)
+			return 1 if s < 0.5 else (0 if s < 0.88 else 4)
+		2:
+			return 1 if world.tile_e(tx, ty) > 0.72 else 0
+		3:
+			return int(s * 3.0)
+		7:
+			return 0 if s < 0.5 else 1
+	return 0
+
+
+func _sprite_mat_for(kind: int) -> Material:
+	if BK.tex() == null:
+		return null
+	if gfx > 0 and (kind == 1 or kind == 2 or kind == 8):
+		return sway_mat
+	if gfx > 0 and kind == 4:
+		return bush_mat
+	return sprite_mat
+
+
+func _make_prop(kind: int, t: Vector2i, v: int):
+	var p = PropS.new()
+	if kind == 4:
+		p.berries = world.has_berries(t.x, t.y)
+	p.setup(kind, t, v)
+	p.material = _sprite_mat_for(kind)
+	p.shadow.material = shadow_sway_mat if (gfx > 0 and (kind == 1 or kind == 2 or kind == 8)) else shadow_mat
+	ysort.add_child(p)
+	return p
+
+
+func _finish_chunk(k: Vector2i, img: Image) -> void:
+	var c = ChunkS.new()
+	c.build(world, k, shader_mat, img, [0.3, 0.45, 0.6][gfx], sprite_mat)
+	terrain_layer.add_child(c)
+	var plist: Array = []
+	for ty in range(k.y * 8, k.y * 8 + 8):
+		for tx in range(k.x * 8, k.x * 8 + 8):
+			var ro: int = world.raw_obj(tx, ty)
+			if ro == 0 or ro == 5:
+				continue
+			var t := Vector2i(tx, ty)
+			if world.removed.has(t):
+				var ex: float = world.removed[t]
+				if ex < play_time and Vector2(tx * 32 + 16, ty * 32 + 20).distance_to(player.position) > 90.0:
+					world.removed.erase(t)
+					world.obj_hp.erase(t)
+				else:
+					if ro == 1 or ro == 2 or ro == 8:
+						plist.append(_make_prop(9, t, 0))
+					continue
+			var p = _make_prop(ro, t, _variant(ro, tx, ty))
+			plist.append(p)
+			prop_at[t] = p
+	chunks[k] = {"node": c, "props": plist}
+
+
+func _unload_chunk(k: Vector2i) -> void:
+	var rec: Dictionary = chunks[k]
+	for p in rec["props"]:
+		if is_instance_valid(p):
+			if prop_at.get(p.tile) == p:
+				prop_at.erase(p.tile)
+			p.queue_free()
+	rec["node"].queue_free()
+	chunks.erase(k)
+
+
+func _chunk_key(t: Vector2i) -> Vector2i:
+	return Vector2i(floori(t.x / 8.0), floori(t.y / 8.0))
+
+
+# ============================================================ girdi
+func _input(event: InputEvent) -> void:
+	if state == "loading":
+		return
+	if event is InputEventScreenTouch:
+		hud.on_touch(event.index, event.position, event.pressed)
+	elif event is InputEventScreenDrag:
+		hud.on_drag(event.index, event.position)
+	elif event is InputEventMouseButton and event.pressed and map_open:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			map_zoom = clampf(map_zoom * 1.15, 1.0, 8.0)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			map_zoom = clampf(map_zoom / 1.15, 1.0, 8.0)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		_key(event.physical_keycode)
+
+
+func _key(k: int) -> void:
+	if state == "title":
+		if k == KEY_ENTER or k == KEY_SPACE:
+			start_play()
+		return
+	if sleep_fx != null:
+		return
+	if dialog != null:
+		var opts: Array = dialog["opts"]
+		if k >= KEY_1 and k <= KEY_4 and k - KEY_1 < opts.size():
+			choose(opts[k - KEY_1])
+		elif (k == KEY_ENTER or k == KEY_E or k == KEY_ESCAPE) and opts.size() == 1:
+			choose(opts[0])
+		elif k == KEY_ESCAPE:
+			dialog = null
+		return
+	if shop != null:
+		if k == KEY_ESCAPE or k == KEY_E:
+			close_shop()
+		elif k >= KEY_1 and k <= KEY_3:
+			shop["tab"] = k - KEY_1
+		return
+	if map_open:
+		if k == KEY_ESCAPE or k == KEY_M:
+			map_open = false
+		elif k == KEY_EQUAL or k == KEY_KP_ADD:
+			map_zoom = clampf(map_zoom * 1.5, 1.0, 8.0)
+		elif k == KEY_MINUS or k == KEY_KP_SUBTRACT:
+			map_zoom = clampf(map_zoom / 1.5, 1.0, 8.0)
+		return
+	if k == KEY_ESCAPE or k == KEY_P:
+		set_paused(not paused)
+		return
+	if paused:
+		if k >= KEY_1 and k <= KEY_3:
+			set_gfx(k - KEY_1)
+		elif k == KEY_ENTER:
+			set_paused(false)
+		return
+	if k == KEY_E:
+		interact()
+	elif k == KEY_Q:
+		eat()
+	elif k == KEY_M:
+		open_map()
+
+
+func open_dialog(title: String, text: String, opts: Array, npc_pal = null) -> void:
+	dialog = {"title": title, "text": text, "opts": opts, "npc": npc_pal, "t0": real_time}
+	_release_input()
+
+
+func _release_input() -> void:
+	attack_held = false
+	hud.joy_id = -1
+	hud.atk_id = -1
+
+
+func choose(o: Dictionary) -> void:
+	if o.get("disabled", false):
+		return
+	dialog = null
+	if o.has("f"):
+		var f: Callable = o["f"]
+		f.call()
+
+
+func haptic(ms: int) -> void:
+	if vib_on:
+		Input.vibrate_handheld(ms)
+
+
+func toast(s: String) -> void:
+	toast_text = s
+	toast_t = 2.6
+
+
+func open_map() -> void:
+	if map == null or not map.ready:
+		toast("Harita hazırlanıyor…")
+		return
+	map_open = true
+	map_center = map.to_px(player.position)
+	map.flush_fog()
+	_release_input()
+	haptic(8)
+
+
+# ============================================================ ana döngü
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.05)
+	last_dt = dt
+	real_time += dt
+	if state == "loading":
+		return
+	map.poll(world)
+	if toast_t > 0.0:
+		toast_t -= dt
+	shake = maxf(0.0, shake - dt * 28.0)
+	world.player_pos = player.position
+	world.play_time = play_time
+	if state == "title":
+		var a := real_time * 0.07
+		cam.position = Vector2(16, 70) + Vector2(cos(a) * 170.0, sin(a) * 110.0)
+		_update_npcs()
+		_update_chunks(false)
+		_update_sun()
+		_update_lights()
+		fx.update(dt)
+		ground_fx.update(dt)
+		life.update(dt)
+		if randf() < dt * 9.0:
+			fx.ember(WorldS.FIRE + Vector2(randf_range(-5, 5), -10))
+		return
+	if paused:
+		_camera()
+		_update_lights()
+		return
+	fx.update(dt)
+	ground_fx.update(dt)
+	life.update(dt)
+	if sleep_fx != null:
+		_update_sleep(dt)
+	elif dialog == null and shop == null and not map_open:
+		if hit_stop > 0.0:
+			hit_stop -= dt
+		elif player.dying > 0.0:
+			player.dying += dt
+			if player.dying > 1.1:
+				_death_dialog()
+		else:
+			_game_step(dt)
+	if shop != null and shop["msg_t"] > 0.0:
+		shop["msg_t"] -= dt
+	_update_npcs()
+	_camera()
+	_update_chunks(false)
+	_update_weather(dt)
+	_update_sun()
+	_update_lights()
+	_update_guide(dt)
+	explore_t -= dt
+	if explore_t <= 0.0:
+		explore_t = 0.25
+		map.explore(player.position)
+		if not map_open:
+			fog_t -= 0.25
+			if fog_t <= 0.0:
+				fog_t = 3.0
+				map.flush_fog()
+	if map_open:
+		map.flush_fog()
+	save_t -= dt
+	if save_t <= 0.0:
+		save_t = 6.0
+		save_game()
+
+
+func _update_npcs() -> void:
+	for n in npcs:
+		var dv: Vector2 = player.position - n.position
+		var near := dv.length() < 120.0 and dialog == null and state == "play"
+		n.face = dv.angle() if state == "play" else PI / 2.0
+		if n.id == "muhtar":
+			n.wave = near
+			n.badge = 0 if qi >= QUESTS.size() else (2 if quest_ready() else 1)
+		else:
+			n.wave = near and fmod(real_time, 3.5) < 1.2
+			n.arm_a = -99.0 if near else PI / 2.0 - 0.9 + sin(real_time * 3.0) * 0.4
+
+
+func _camera() -> void:
+	cam.position = player.position + Vector2(0, -10)
+	if shake > 0.0:
+		cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+	else:
+		cam.offset = Vector2.ZERO
+
+
+func _game_step(dt: float) -> void:
+	play_time += dt
+	rest_t = maxf(0.0, rest_t - dt)
+	var p = player
+	# hareket
+	var mv := hud.joy_vec() as Vector2
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): mv.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): mv.x += 1.0
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): mv.y -= 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): mv.y += 1.0
+	mv = mv.limit_length(1.0)
+	var l := mv.length()
+	p.moving = l > 0.1
+	var tpos := Vector2i(floori(p.position.x / TILE), floori(p.position.y / TILE))
+	var b: int = world.biome(tpos.x, tpos.y)
+	p.sub = world.elev(p.position.x / TILE, p.position.y / TILE) < WorldS.E_SHAL
+	var sp := 135.0 * (0.55 if p.sub else float(WorldS.BSPEED[b]))
+	sp *= 1.0 + up["spd"] * 0.08 + (0.2 if rest_t > 0.0 else 0.0)
+	if p.moving:
+		if p.atk <= 0.0:
+			p.dir = mv.angle()
+		p.walk += dt * 11.0 * l
+	_move_body(p, mv * sp * dt + kb * dt, 10.0)
+	kb *= pow(0.0005, dt)
+	var st := int(p.walk / PI)
+	if st != step_i:
+		step_i = st
+		if p.moving:
+			if p.sub:
+				ground_fx.ring(p.position + Vector2(0, -3), 14.0, Color.WHITE, 0.6, 1.4)
+			elif b == 2 or b == 5 or world.is_dirt_tile(tpos.x, tpos.y):
+				fx.dust(p.position, Color(0.82, 0.75, 0.55, 0.7), 2)
+			elif b == 8:
+				fx.dust(p.position, Color(0.95, 0.97, 1.0, 0.8), 2)
+	# bölge bildirimi
+	var in_village: bool = p.position.length() < WorldS.VILLAGE_R * TILE
+	var zone := 100 if in_village else b
+	if zone != last_zone:
+		if last_zone != -1:
+			toast("Köy" if in_village else WorldS.BNAME[b])
+		last_zone = zone
+	if qi < QUESTS.size() and QUESTS[qi]["kind"] == "far":
+		qc = maxf(qc, p.position.length() / TILE)
+	# saldırı
+	atk_cd -= dt
+	p.atk = maxf(0.0, p.atk - dt)
+	p.inv_t = maxf(0.0, p.inv_t - dt)
+	p.kx = kb.x
+	if (attack_held or Input.is_physical_key_pressed(KEY_SPACE)) and atk_cd <= 0.0:
+		_start_attack()
+	if hit_t > 0.0:
+		hit_t -= dt
+		if hit_t <= 0.0:
+			_resolve_attack()
+	# düşmanlar
+	spawn_t -= dt
+	if spawn_t <= 0.0:
+		spawn_t = 1.3
+		_try_spawn()
+	_update_enemies(dt, in_village)
+	_update_items(dt)
+	# ateş ve bacalar
+	if randf() < dt * 9.0 and p.position.distance_to(WorldS.FIRE) < 500.0:
+		fx.ember(WorldS.FIRE + Vector2(randf_range(-5, 5), -10))
+	if randf() < dt * 1.2 and p.position.length() < 700.0:
+		var h: Dictionary = world.houses[randi() % world.houses.size()]
+		fx.smoke(Vector2(h["X"] + h["Wp"] - 29.0, h["Y"] - 58.0))
+	# böğürtlenler
+	regrow_t -= dt
+	if regrow_t <= 0.0:
+		regrow_t = 1.0
+		for r in bush_regrow.duplicate():
+			if r["t"] <= play_time:
+				if is_instance_valid(r["p"]):
+					r["p"].set_berries(true)
+				bush_regrow.erase(r)
+
+
+func _move_body(n: Node2D, d: Vector2, r: float) -> void:
+	var steps := maxi(1, ceili(maxf(absf(d.x), absf(d.y)) / 6.0))
+	var s := d / steps
+	for i in steps:
+		if not world.blocked(n.position.x + s.x, n.position.y, r):
+			n.position.x += s.x
+		if not world.blocked(n.position.x, n.position.y + s.y, r):
+			n.position.y += s.y
+
+
+# ============================================================ düşmanlar
+func _make_enemy(type: String, pos: Vector2):
+	var T: Dictionary = ETYPES[type]
+	var e = A.Enemy.new()
+	e.type = type
+	e.hp = T["hp"]
+	e.max_hp = T["hp"]
+	e.r = T["r"]
+	e.sp = T["sp"]
+	e.atk = T["atk"]
+	e.sight = T["sight"]
+	e.t = randf() * 10.0
+	e.position = pos
+	ysort.add_child(e)
+	enemies.append(e)
+	return e
+
+
+func _try_spawn() -> void:
+	var night := darkness() > 0.35
+	if enemies.size() >= (14 if night else 9):
+		return
+	var a := randf() * TAU
+	var pos: Vector2 = player.position + Vector2(cos(a), sin(a)) * randf_range(380.0, 620.0)
+	if pos.length() < 15.0 * TILE:
+		return
+	var b: int = world.biome(floori(pos.x / TILE), floori(pos.y / TILE))
+	if b <= 1 or b >= 7 or world.blocked(pos.x, pos.y, 14.0):
+		return
+	var type := "slime"
+	if night and randf() < 0.55:
+		type = "shadow"
+	elif b == 6 and randf() < 0.65:
+		type = "golem"
+	var e = _make_enemy(type, pos)
+	var m := 1.0 + maxf(0.0, pos.length() / TILE - 25.0) / 80.0
+	e.hp = roundi(e.hp * m)
+	e.max_hp = e.hp
+	e.coin_mul = m
+	if type == "golem":
+		fx.dust(pos, Color(0.63, 0.59, 0.51, 0.7), 6)
+
+
+func _update_enemies(dt: float, in_village: bool) -> void:
+	var dark := darkness()
+	var dead: Array = []
+	for e in enemies:
+		if e.dying >= 0.0:
+			e.dying += dt
+			if e.dying > 0.4:
+				dead.append(e)
+			continue
+		e.spawn = minf(1.0, e.spawn + dt * 2.2)
+		e.t += dt
+		e.flash -= dt
+		e.target = player.position
+		var dv: Vector2 = player.position - e.position
+		var d := maxf(dv.length(), 0.001)
+		if d > 1000.0:
+			dead.append(e)
+			continue
+		if e.type == "shadow" and dark < 0.2:
+			e.fade -= dt * 0.8
+			e.modulate.a = e.fade
+			if e.fade <= 0.0:
+				fx.burst(e.position, Color("8f52ff"), 8)
+				dead.append(e)
+				continue
+		var dir := Vector2.ZERO
+		if d < e.sight and not in_village:
+			dir = dv / d
+		else:
+			e.wt -= dt
+			if e.wt <= 0.0:
+				e.wa = randf() * TAU
+				e.wt = randf_range(1.0, 3.0)
+				e.idle = randf() < 0.4
+			if not e.idle:
+				dir = Vector2(cos(e.wa), sin(e.wa)) * 0.45
+		var spd: float = e.sp
+		if e.type == "slime":
+			var ph := sin(e.t * 7.0)
+			spd *= 1.5 if ph > 0.0 else 0.1
+			if e.last_ph > 0.0 and ph <= 0.0 and d < 500.0:
+				if e.sub:
+					ground_fx.ring(e.position + Vector2(0, -2), 16.0, Color.WHITE, 0.5, 1.2)
+				else:
+					fx.dust(e.position, Color(0.47, 0.78, 0.43, 0.45), 2)
+			e.last_ph = ph
+		var step: Vector2 = (dir * spd + e.vel) * dt
+		if e.type == "shadow":
+			e.position += step
+		else:
+			_move_body(e, step, e.r * 0.8)
+		e.sub = e.type == "slime" and world.elev(e.position.x / TILE, e.position.y / TILE) < WorldS.E_SHAL
+		e.vel *= pow(0.003, dt)
+		var lim: float = (WorldS.VILLAGE_R + 1.0) * TILE
+		if e.position.length() < lim:
+			e.position = e.position.normalized() * lim
+		if e.position.distance_to(player.position) < e.r + 10.0 and e.fade > 0.5 and e.spawn > 0.7:
+			hurt_player(e.atk, e.position)
+	for e in dead:
+		enemies.erase(e)
+		e.queue_free()
+
+
+func _nearest_enemy(rng: float):
+	var best = null
+	var bd := rng
+	for e in enemies:
+		if e.dying >= 0.0:
+			continue
+		var d: float = e.position.distance_to(player.position) - e.r
+		if d < bd:
+			bd = d
+			best = e
+	return best
+
+
+func _nearest_harvest(rng: float) -> Dictionary:
+	var best := {}
+	var bd := rng
+	var pt := Vector2i(floori(player.position.x / TILE), floori(player.position.y / TILE))
+	for ty in range(pt.y - 2, pt.y + 3):
+		for tx in range(pt.x - 2, pt.x + 3):
+			var o: int = world.obj(tx, ty)
+			if WorldS.OBJHP[o] == 0:
+				continue
+			var c := Vector2(tx * TILE + 16, ty * TILE + 20)
+			var d: float = c.distance_to(player.position) - WorldS.OBJR[o]
+			if d < bd:
+				bd = d
+				best = {"t": Vector2i(tx, ty), "o": o, "p": c}
+	return best
+
+
+func _weapon() -> Dictionary:
+	return CD.WEAPONS[weapon_i]
+
+
+func dmg_val() -> int:
+	return int(_weapon()["dmg"]) + bonus + int(up["pow"])
+
+
+func _start_attack() -> void:
+	var wp := _weapon()
+	var p = player
+	atk_cd = wp["cd"]
+	p.wp = wp
+	p.atk_dur = 0.32 if wp["type"] == "axe" else (0.22 if wp["type"] == "spear" else 0.25)
+	p.atk = p.atk_dur
+	hit_t = p.atk_dur * 0.38
+	var en = _nearest_enemy(46.0 + wp["range"])
+	var hv := {} if en != null else _nearest_harvest(34.0)
+	if not p.moving or hud.joy_id != -1:
+		if en != null:
+			p.dir = (en.position - p.position).angle()
+		elif not hv.is_empty():
+			p.dir = (hv["p"] - p.position).angle()
+
+
+func _resolve_attack() -> void:
+	var wp := _weapon()
+	var p = player
+	var rng: float = wp["range"]
+	var extra := maxf(0.0, rng - 24.0)
+	var f: Vector2 = p.position + Vector2(cos(p.dir), sin(p.dir)) * rng
+	var hit := false
+	for e in enemies:
+		if e.dying >= 0.0 or e.spawn < 0.5:
+			continue
+		var near: bool = e.position.distance_to(f) < e.r + 24.0
+		if wp["type"] == "spear":
+			near = near or WorldS.seg_dist(e.position.x, e.position.y, p.position.x, p.position.y, f.x, f.y) < e.r + 8.0
+		if near:
+			damage_enemy(e, dmg_val(), p.dir)
+			hit = true
+	if weapon_i == 5 and hit:
+		fx.burst(f, Color("ff8a3a"), 8, 120.0)
+	if not hit:
+		var hv := _nearest_harvest(34.0 + extra)
+		if not hv.is_empty() and hv["p"].distance_to(f) < 36.0 + WorldS.OBJR[hv["o"]] + extra:
+			_hit_object(hv["t"], hv["o"])
+
+
+func damage_enemy(e, d: int, ang: float) -> void:
+	if e.dying >= 0.0:
+		return
+	e.hp -= d
+	e.flash = 0.14
+	var k := 120.0 if e.type == "golem" else 260.0
+	e.vel += Vector2(cos(ang), sin(ang)) * k
+	var col := Color("7fe07a") if e.type == "slime" else (Color("b07cff") if e.type == "shadow" else Color("b9bbc0"))
+	fx.burst(e.position + Vector2(0, -8), col, 6)
+	fx.sparks(e.position + Vector2(-cos(ang) * e.r * 0.5, -10), 6)
+	fx.text(e.position + Vector2(0, -e.r - 22), "-" + str(d), Color.WHITE, true)
+	shake = maxf(shake, 3.0)
+	hit_stop = 0.045
+	haptic(12)
+	if e.hp <= 0:
+		_kill_enemy(e)
+
+
+func _kill_enemy(e) -> void:
+	e.dying = 0.0
+	var T: Dictionary = ETYPES[e.type]
+	var col := Color("5ccf57") if e.type == "slime" else (Color("8f52ff") if e.type == "shadow" else Color("9a9ca1"))
+	fx.burst(e.position + Vector2(0, -8), col, 20, 150.0)
+	ground_fx.ring(e.position + Vector2(0, -6), 40.0, Color(0.7, 0.47, 1.0) if e.type == "shadow" else Color.WHITE, 0.45, 3.0)
+	hit_stop = 0.08
+	haptic(25)
+	if qi < QUESTS.size() and QUESTS[qi]["kind"] == e.type:
+		qc += 1.0
+	var c := roundi(randf_range(T["c0"], T["c1"] + 0.99) * e.coin_mul)
+	for i in c:
+		_drop("coin", e.position, 1)
+	if e.type == "slime" and randf() < 0.7:
+		_drop("gel", e.position, 1)
+	if e.type == "golem":
+		for i in 3:
+			_drop("stone", e.position, 1)
+
+
+func hurt_player(d: int, from: Vector2) -> void:
+	var p = player
+	if p.inv_t > 0.0 or p.dying > 0.0:
+		return
+	hp -= d
+	p.inv_t = 1.0
+	shake = 8.0
+	hit_stop = 0.06
+	haptic(45)
+	kb = (p.position - from).normalized() * 320.0
+	fx.text(p.position + Vector2(0, -42), "-" + str(d), Color("ff5b6b"), true)
+	fx.burst(p.position + Vector2(0, -12), Color("ff5b6b"), 8)
+	hud.hurt_flash = 1.0
+	if hp <= 0:
+		hp = 0
+		p.dying = 0.0001
+		_release_input()
+		haptic(300)
+
+
+func _death_dialog() -> void:
+	var lost := int(inv["coin"] / 2)
+	var txt := "Köylüler seni buldu ve kamp ateşinin yanına taşıdı."
+	if lost > 0:
+		txt += "\nCebinden %d altın düştü." % lost
+	var revive := func():
+		inv["coin"] -= lost
+		hp = max_hp
+		player.position = WorldS.SPAWN
+		player.dying = 0.0
+		player.inv_t = 1.5
+		kb = Vector2.ZERO
+		for e in enemies:
+			e.queue_free()
+		enemies.clear()
+		cam.position = player.position
+		cam.reset_smoothing()
+		save_game()
+	open_dialog("Bayıldın!", txt, [{"l": "Uyan", "f": revive}])
+
+
+# ============================================================ toplama
+func _hit_object(t: Vector2i, o: int) -> void:
+	var dmg := 2 if (_weapon()["type"] == "axe" and (o == 1 or o == 2 or o == 8)) else 1
+	var hp_left: int = int(world.obj_hp.get(t, WorldS.OBJHP[o])) - dmg
+	var prop = prop_at.get(t)
+	if prop != null and is_instance_valid(prop):
+		prop.hit()
+	haptic(10)
+	var c := Vector2(t.x * TILE + 16, t.y * TILE + 12)
+	if o == 3:
+		inv["stone"] += 1
+		fx.text(c + Vector2(0, -16), "+1 Taş", Color("e4e6ea"))
+		fx.burst(c + Vector2(0, 8), Color("a3a5aa"), 7)
+		fx.sparks(c + Vector2(0, 4), 5)
+		hud.fly("stone", to_screen(c))
+	elif o == 7:
+		fx.burst(c, Color("4f9a4a"), 6)
+	else:
+		inv["wood"] += 1
+		fx.text(c + Vector2(0, -34), "+1 Odun", Color("f3c98e"))
+		fx.burst(c, Color("8a5a30"), 4)
+		hud.fly("wood", to_screen(c + Vector2(0, -20)))
+		for i in 4:
+			fx.leaf(c + Vector2(randf_range(-14, 14), -30 + randf_range(-10, 10)))
+	if hp_left > 0:
+		world.obj_hp[t] = hp_left
+		return
+	world.obj_hp.erase(t)
+	world.removed[t] = play_time + 240.0
+	prop_at.erase(t)
+	if guide.has("t") and guide["t"] == t:
+		guide = {}
+		guide_t = 0.0
+	if o == 7:
+		inv["berry"] += 1
+		fx.text(c + Vector2(0, -16), "+1 Kaktüs meyvesi", Color("ff6b81"))
+	var rec = chunks.get(_chunk_key(t))
+	if o == 1 or o == 2 or o == 8:
+		var dir := 1 if c.x >= player.position.x else -1
+		if prop != null and is_instance_valid(prop):
+			if rec != null:
+				rec["props"].erase(prop)
+			var base: Vector2 = prop.position
+			var impact := func():
+				fx.dust(base + Vector2(dir * 36, 0), Color(0.78, 0.75, 0.63, 0.8), 8)
+				for i in 8:
+					fx.leaf(base + Vector2(dir * 36 + randf_range(-22, 22), -randf_range(0, 14)), Color("4aa53a") if randf() < 0.5 else Color("7cc45a"))
+				shake = maxf(shake, 4.0)
+				haptic(25)
+			prop.fall(dir, impact)
+		var stump = _make_prop(9, t, 0)
+		if rec != null:
+			rec["props"].append(stump)
+	else:
+		if prop != null and is_instance_valid(prop):
+			if rec != null:
+				rec["props"].erase(prop)
+			prop.queue_free()
+		fx.burst(c, Color("8d8f94") if o == 3 else Color("5aa548"), 16, 140.0)
+		fx.dust(c + Vector2(0, 12), Color(0.78, 0.75, 0.63, 0.7), 6)
+		shake = 3.0
+
+
+func _drop(kind: String, pos: Vector2, val: int) -> void:
+	var it = A.Item.new()
+	it.kind = kind
+	it.val = val
+	it.position = pos
+	var a := randf() * TAU
+	it.vel = Vector2(cos(a), sin(a)) * randf_range(40.0, 120.0)
+	ysort.add_child(it)
+	items.append(it)
+
+
+func _update_items(dt: float) -> void:
+	var names := {"coin": "altın", "gel": "Jöle", "stone": "Taş"}
+	var mag := 70.0 + float(up["mag"]) * 60.0
+	for it in items.duplicate():
+		it.t += dt
+		it.position += it.vel * dt
+		it.vel *= pow(0.02, dt)
+		var dv: Vector2 = player.position - it.position
+		var d := dv.length()
+		if it.t > 0.4 and d < mag and d > 0.01:
+			it.position += dv / d * (260.0 + float(up["mag"]) * 80.0) * dt
+		if (it.t > 0.4 and d < 14.0) or it.t > 60.0:
+			if it.t <= 60.0:
+				inv[it.kind] += it.val
+				fx.text(player.position + Vector2(randf_range(-8, 8), -42), "+%d %s" % [it.val, names[it.kind]], Color("ffd34d") if it.kind == "coin" else Color("bff0a8"))
+				fx.sparks(player.position + Vector2(0, -12), 3, Color("ffe680") if it.kind == "coin" else Color("d9ffd0"))
+				hud.fly(it.kind, to_screen(player.position + Vector2(0, -14)))
+			items.erase(it)
+			it.queue_free()
+
+
+func find_interact():
+	var best = null
+	var bd := 74.0
+	for n in npcs:
+		var d: float = n.position.distance_to(player.position)
+		if d < bd:
+			bd = d
+			best = {"kind": "npc", "n": n, "label": "Dükkân" if n.id == "tuccar" else "Konuş"}
+	bd = minf(bd, 58.0)
+	var dd := WorldS.DOOR.distance_to(player.position)
+	if dd < minf(bd, 46.0):
+		bd = dd
+		best = {"kind": "home", "label": "Evin"}
+	var pt := Vector2i(floori(player.position.x / TILE), floori(player.position.y / TILE))
+	for ty in range(pt.y - 2, pt.y + 3):
+		for tx in range(pt.x - 2, pt.x + 3):
+			var o: int = world.obj(tx, ty)
+			if o != 6 and not (o == 4 and world.has_berries(tx, ty)):
+				continue
+			var c := Vector2(tx * TILE + 16, ty * TILE + 20)
+			var d := c.distance_to(player.position) - 6.0
+			if d < bd:
+				bd = d
+				best = {"kind": "chest" if o == 6 else "bush", "t": Vector2i(tx, ty), "p": c, "label": "Aç" if o == 6 else "Topla"}
+	return best
+
+
+func interact() -> void:
+	if dialog != null or shop != null or player.dying > 0.0:
+		return
+	var it = find_interact()
+	if it == null:
+		if atk_cd <= 0.0 and state == "play":
+			_start_attack()
+		return
+	if it["kind"] == "npc":
+		if it["n"].id == "muhtar":
+			_talk_arda()
+		else:
+			open_shop()
+		return
+	if it["kind"] == "home":
+		_talk_home()
+		return
+	var t: Vector2i = it["t"]
+	var c: Vector2 = it["p"]
+	var prop = prop_at.get(t)
+	if it["kind"] == "bush":
+		world.picked[t] = play_time + 90.0
+		var n := 2 + (1 if randf() < 0.4 else 0)
+		inv["berry"] += n
+		fx.text(c + Vector2(0, -30), "+%d Böğürtlen" % n, Color("ff6b81"))
+		fx.burst(c, Color("d8304a"), 6)
+		hud.fly("berry", to_screen(c + Vector2(0, -14)))
+		haptic(10)
+		if prop != null and is_instance_valid(prop):
+			prop.set_berries(false)
+			bush_regrow.append({"t": play_time + 90.0, "p": prop})
+	else:
+		world.removed[t] = 1e12
+		prop_at.erase(t)
+		if prop != null and is_instance_valid(prop):
+			var rec = chunks.get(_chunk_key(t))
+			if rec != null:
+				rec["props"].erase(prop)
+			prop.open_chest()
+		if qi < QUESTS.size() and QUESTS[qi]["kind"] == "chest":
+			qc += 1.0
+		if guide.has("t") and guide["t"] == t:
+			guide = {}
+		var coins := randi_range(15, 35)
+		for i in 8:
+			_drop("coin", c + Vector2(0, -8), ceili(coins / 8.0))
+		fx.burst(c, Color("ffd34d"), 26, 160.0)
+		fx.sparks(c + Vector2(0, -6), 16)
+		ground_fx.ring(c, 70.0, Color(1, 0.86, 0.35), 0.7, 4.0)
+		shake = 6.0
+		haptic(60)
+		if randf() < 0.25:
+			max_hp += 2
+			hp = max_hp
+			fx.text(c + Vector2(0, -40), "Kalp kabı! +1 kalp", Color("ff6b81"), true)
+		else:
+			fx.text(c + Vector2(0, -40), "Hazine!", Color("ffd34d"), true)
+		save_game()
+
+
+func eat() -> void:
+	if dialog != null or shop != null or player.dying > 0.0:
+		return
+	if inv["berry"] <= 0:
+		fx.text(player.position + Vector2(0, -40), "Böğürtlen yok", Color(0.87, 0.87, 0.87))
+		return
+	if hp >= max_hp:
+		fx.text(player.position + Vector2(0, -40), "Canın dolu", Color(0.87, 0.87, 0.87))
+		return
+	inv["berry"] -= 1
+	hp = mini(max_hp, hp + 2)
+	fx.text(player.position + Vector2(0, -40), "+1 kalp", Color("ff7b8a"))
+	fx.burst(player.position + Vector2(0, -14), Color("ff7b8a"), 8)
+	ground_fx.ring(player.position + Vector2(0, -8), 30.0, Color(1, 0.47, 0.55), 0.5, 2.0)
+	haptic(10)
+
+
+# ============================================================ görevler
+func q_cur() -> int:
+	if qi >= QUESTS.size():
+		return 0
+	match QUESTS[qi]["kind"]:
+		"wood": return int(inv["wood"])
+		"stone": return int(inv["stone"])
+	return int(qc)
+
+
+func quest_ready() -> bool:
+	return qi < QUESTS.size() and q_cur() >= int(QUESTS[qi]["goal"])
+
+
+func _reward(i: int) -> String:
+	match i:
+		0:
+			inv["coin"] += 25
+			return "25 altın"
+		1:
+			bonus += 1
+			return "+1 güç (kalıcı hasar)"
+		2:
+			max_hp += 2
+			hp = max_hp
+			return "+1 kalp"
+		3:
+			inv["coin"] += 40
+			return "40 altın"
+		4:
+			lantern = true
+			return "Fener (geceleri geniş ışık)"
+		5:
+			bonus += 1
+			max_hp += 2
+			hp = max_hp
+			return "+1 güç, +1 kalp"
+	inv["coin"] += 100
+	max_hp += 2
+	hp = max_hp
+	return "100 altın, +1 kalp"
+
+
+func _talk_arda() -> void:
+	var n := "Muhtar Arda"
+	var pal = npcs[0].pal
+	if qi >= QUESTS.size():
+		open_dialog(n, "Diyarı kurtardın evlat! Artık burası senin de evin. Keşfetmeye devam et; dünyanın sonu yok.", [{"l": "Teşekkürler"}], pal)
+		return
+	var q: Dictionary = QUESTS[qi]
+	var goal := int(q["goal"])
+	if quest_ready():
+		if q["kind"] == "wood":
+			inv["wood"] -= goal
+		elif q["kind"] == "stone":
+			inv["stone"] -= goal
+		var r := _reward(qi)
+		qi += 1
+		qc = 0.0
+		guide = {}
+		guide_t = 0.0
+		fx.burst(player.position + Vector2(0, -20), Color("ffd34d"), 24, 140.0)
+		ground_fx.ring(player.position + Vector2(0, -10), 60.0, Color(1, 0.86, 0.35), 0.7, 3.0)
+		haptic(60)
+		hud.show_banner("GÖREV TAMAMLANDI", q["t"])
+		save_game()
+		open_dialog(n, "Harika iş! \"%s\" görevini tamamladın.\n\nÖdülün: %s" % [q["t"], r], [{"l": "Sıradaki görev" if qi < QUESTS.size() else "Harika!", "f": _talk_arda}], pal)
+	else:
+		open_dialog(n + " · " + str(q["t"]), str(q["d"]) + "\n\nİlerleme: %d / %d" % [mini(q_cur(), goal), goal], [{"l": "Tamam"}], pal)
+
+
+## Görev hedefini bul (uzak aramalar arka planda yapılır)
+func _update_guide(dt: float) -> void:
+	if guide_task != -1 and WorkerThreadPool.is_task_completed(guide_task):
+		WorkerThreadPool.wait_for_task_completion(guide_task)
+		guide_task = -1
+		var p: Vector2 = guide_job["out"]["p"]
+		var hint: String = guide_job["hint"]
+		if p != Vector2.INF:
+			guide = {"p": p, "h": guide_job["h"], "hint": "", "t": Vector2i(floori(p.x / TILE), floori((p.y - 22.0) / TILE))}
+			if guide_job["biome"] >= 0:
+				guide.erase("t")
+		else:
+			guide = {"hint": hint}
+	if guide.has("e"):
+		var e = guide["e"]
+		if is_instance_valid(e) and e.dying < 0.0:
+			guide["p"] = e.position
+		else:
+			guide = {}
+			guide_t = 0.0
+	guide_t -= dt
+	if not guide_on or qi >= QUESTS.size():
+		guide = {}
+		return
+	if guide_t > 0.0:
+		return
+	guide_t = 0.7
+	var q: Dictionary = QUESTS[qi]
+	if quest_ready():
+		guide = {"p": npcs[0].position, "h": 62.0, "hint": "Muhtar Arda'ya dön"}
+		return
+	match q["kind"]:
+		"wood":
+			_search([1, 2, 8], 40, 74.0, "Ormana git", -1)
+		"stone":
+			_search([3], 60, 32.0, "Tepelere git", -1)
+		"chest":
+			_search([6], 90, 36.0, "Uzaklara keşfe çık", -1)
+		"slime", "shadow", "golem":
+			var best = null
+			var bd := 1e9
+			for e in enemies:
+				if e.type == q["kind"] and e.dying < 0.0:
+					var d: float = e.position.distance_to(player.position)
+					if d < bd:
+						bd = d
+						best = e
+			if best != null:
+				guide = {"p": best.position, "h": 56.0 if q["kind"] == "golem" else 34.0, "e": best, "hint": ""}
+			elif q["kind"] == "golem":
+				_search([], 90, 8.0, "Golemler tepelerde yaşar", 6)
+			elif q["kind"] == "shadow":
+				guide = {"hint": "Köy dışında karanlıkta dolaş" if darkness() > 0.35 else "Gece olunca ortaya çıkarlar"}
+			else:
+				guide = {"hint": "Köyden dışarı çık" if player.position.length() < 14.0 * TILE else "Çayırlarda dolaş"}
+		"far":
+			var pp: Vector2 = player.position
+			var a: float = pp.angle() if pp.length() > 3.0 * TILE else float(player.dir)
+			var R := (float(q["goal"]) + 2.0) * TILE
+			guide = {"p": Vector2(cos(a), sin(a)) * R, "h": 0.0, "hint": "Ufka doğru yürü"}
+
+
+func _search(types: Array, r: int, h: float, hint: String, biome: int) -> void:
+	if guide.has("t") and not world.removed.has(guide["t"]) and guide.get("p", Vector2.INF).distance_to(player.position) < r * TILE:
+		return
+	if guide_task != -1:
+		return
+	guide_job = {"t": Vector2i(floori(player.position.x / TILE), floori(player.position.y / TILE)), "types": types, "r": r,
+		"removed": world.removed.duplicate(), "biome": biome, "h": h, "hint": hint, "out": {"done": false, "p": Vector2.INF}}
+	guide_task = WorkerThreadPool.add_task(Callable(world, "search").bind(guide_job))
+
+
+# ============================================================ dükkân
+func open_shop() -> void:
+	shop = {"tab": 0, "t0": real_time, "msg": "", "msg_t": 0.0, "msg_c": Color("6ff08a")}
+	_release_input()
+	haptic(8)
+
+
+func close_shop() -> void:
+	shop = null
+	save_game()
+
+
+func _shop_msg(t: String, c: Color) -> void:
+	shop["msg"] = t
+	shop["msg_t"] = 1.8
+	shop["msg_c"] = c
+
+
+func _pay(cost: int) -> bool:
+	if inv["coin"] < cost:
+		_shop_msg("Yeterli altının yok", Color("ff7b8a"))
+		haptic(30)
+		return false
+	inv["coin"] -= cost
+	haptic(20)
+	fx.sparks(player.position + Vector2(0, -14), 12, Color("ffe680"))
+	ground_fx.ring(player.position + Vector2(0, -8), 40.0, Color(1, 0.86, 0.35), 0.6, 3.0)
+	return true
+
+
+func shop_action(a: Dictionary) -> void:
+	match a["act"]:
+		"tab":
+			shop["tab"] = a["i"]
+		"close":
+			close_shop()
+			return
+		"equip":
+			weapon_i = a["i"]
+			player.wp = _weapon()
+			_shop_msg(str(_weapon()["name"]) + " kuşanıldı", Color("6ff08a"))
+		"buyw":
+			var i: int = a["i"]
+			if _pay(int(CD.WEAPONS[i]["price"])):
+				owned[i] = true
+				weapon_i = i
+				player.wp = _weapon()
+				_shop_msg(str(CD.WEAPONS[i]["name"]) + " alındı!", Color("6ff08a"))
+		"up":
+			var u: Dictionary = UPGRADES[a["i"]]
+			var k: String = u["key"]
+			var costs: Array = u["costs"]
+			var lv: int = up[k]
+			if lv < costs.size() and _pay(int(costs[lv])):
+				up[k] = lv + 1
+				if k == "hp":
+					max_hp += 2
+					hp = max_hp
+				_shop_msg(str(u["name"]) + " geliştirildi!", Color("6ff08a"))
+		"potion":
+			if hp >= max_hp:
+				_shop_msg("Canın zaten dolu", Color("ffd25e"))
+			elif _pay(15):
+				hp = max_hp
+				_shop_msg("Can doldu!", Color("6ff08a"))
+		"berries":
+			if _pay(10):
+				inv["berry"] += 5
+				_shop_msg("5 böğürtlen alındı", Color("6ff08a"))
+		"lantern":
+			if _pay(80):
+				lantern = true
+				_shop_msg("Fener alındı!", Color("6ff08a"))
+		"sell":
+			if inv["gel"] <= 0:
+				_shop_msg("Satacak jölen yok", Color("ffd25e"))
+			else:
+				var g: int = inv["gel"] * 3
+				inv["coin"] += g
+				inv["gel"] = 0
+				_shop_msg("+%d altın" % g, Color("ffd25e"))
+				haptic(20)
+
+
+# ============================================================ ev ve uyku
+func can_sleep() -> bool:
+	var h := fposmod(day_f() * 24.0 + 6.0, 24.0)
+	return h >= 17.0 or h < 5.0
+
+
+func _talk_home() -> void:
+	var L: Dictionary = HOUSE_LV[house_lv]
+	var perks := ["Uyuyunca canın dolar, sabah olur.", "Bahçen her sabah 3 böğürtlen verir.", "Her sabah 20 altın kira; dinç uyanırsın (+%20 hız)."]
+	var text := str(L["desc"]) + "\n"
+	for i in house_lv:
+		text += "\n• " + perks[i]
+	var ok := can_sleep()
+	var opts: Array = [{"l": "Uyu (sabaha kadar)" if ok else "Uyu (akşam 17:00'den sonra)", "disabled": not ok, "f": start_sleep}]
+	if house_lv < 3:
+		var nx: Dictionary = HOUSE_LV[house_lv + 1]
+		var can: bool = inv["wood"] >= nx["wood"] and inv["stone"] >= nx["stone"] and inv["coin"] >= nx["coin"]
+		opts.append({"l": "%s yap (%d odun, %d taş, %d altın)" % [nx["name"], nx["wood"], nx["stone"], nx["coin"]], "disabled": not can, "f": upgrade_house})
+	opts.append({"l": "Kapat"})
+	open_dialog("Evin · " + str(L["name"]), text, opts)
+
+
+func upgrade_house() -> void:
+	if house_lv >= 3:
+		return
+	var nx: Dictionary = HOUSE_LV[house_lv + 1]
+	if inv["wood"] < nx["wood"] or inv["stone"] < nx["stone"] or inv["coin"] < nx["coin"]:
+		return
+	inv["wood"] -= nx["wood"]
+	inv["stone"] -= nx["stone"]
+	inv["coin"] -= nx["coin"]
+	house_lv += 1
+	phouse_node.set_level(house_lv)
+	var ph: Dictionary = world.phouse
+	var c := Vector2(ph["X"] + 48.0, ph["Y"] + 60.0)
+	for i in 16:
+		fx.dust(Vector2(c.x + randf_range(-60, 60), ph["Y"] + ph["Hp"] + randf_range(-6, 6)), Color(0.86, 0.78, 0.63, 0.8), 1)
+	fx.burst(c, Color("ffd34d"), 30, 180.0)
+	fx.sparks(c + Vector2(0, -20), 20)
+	shake = 7.0
+	haptic(80)
+	hud.show_banner("EVİN GELİŞTİ", str(nx["name"]))
+	save_game()
+
+
+func start_sleep() -> void:
+	sleep_fx = {"t": 0.0, "done": false, "gains": []}
+	_release_input()
+	haptic(10)
+
+
+func _update_sleep(dt: float) -> void:
+	sleep_fx["t"] += dt
+	if not sleep_fx["done"] and sleep_fx["t"] >= 0.9:
+		sleep_fx["done"] = true
+		_do_sleep()
+	if sleep_fx["t"] >= 3.3:
+		sleep_fx = null
+		toast("Günaydın! · Gün %d" % day_num())
+
+
+func _do_sleep() -> void:
+	var f := day_f()
+	play_time += ((1.0 - f) + 0.015) * DAY
+	hp = max_hp
+	for e in enemies:
+		e.queue_free()
+	enemies.clear()
+	player.position = WorldS.DOOR + Vector2(0, 12)
+	player.dir = PI / 2.0
+	cam.position = player.position + Vector2(0, -10)
+	cam.reset_smoothing()
+	rain = 0.0
+	rain_target = 0.0
+	wet = 0.0
+	rain_t = randf_range(100.0, 200.0)
+	var gains: Array = []
+	if house_lv >= 2:
+		inv["berry"] += 3
+		gains.append("+3 böğürtlen")
+	if house_lv >= 3:
+		inv["coin"] += 20
+		rest_t = 90.0
+		gains.append("+20 altın")
+		gains.append("Dinç: +%20 hız")
+	sleep_fx["gains"] = gains
+	save_game()
+
+
+# ============================================================ kayıt
+func save_game() -> void:
+	if state == "loading" or player == null:
+		return
+	var rem: Array = []
+	for k in world.removed:
+		rem.append([k.x, k.y, world.removed[k]])
+	var fogz := Marshalls.raw_to_base64(map.fog_data().compress(FileAccess.COMPRESSION_DEFLATE))
+	var d := {"v": 2, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
+		"weapon": weapon_i, "owned": owned, "up": up, "lantern": lantern, "house": house_lv, "rest": rest_t,
+		"qi": qi, "qc": qc, "x": player.position.x, "y": player.position.y, "removed": rem, "fog": fogz, "fogN": MapS.N}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(d))
+
+
+func _load() -> Dictionary:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return {}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return {}
+	var d = JSON.parse_string(f.get_as_text())
+	if typeof(d) != TYPE_DICTIONARY or not d.has("seed"):
+		return {}
+	world.setup(int(d["seed"]))
+	return d
+
+
+func _fog_from_save(d: Dictionary) -> PackedByteArray:
+	var s: String = d.get("fog", "")
+	if s == "" or int(d.get("fogN", 0)) != MapS.N:
+		return PackedByteArray()
+	var raw := Marshalls.base64_to_raw(s)
+	if raw.is_empty():
+		return PackedByteArray()
+	return raw.decompress(MapS.N * MapS.N, FileAccess.COMPRESSION_DEFLATE)
+
+
+func _apply_save(d: Dictionary) -> void:
+	play_time = float(d.get("time", play_time))
+	var sinv: Dictionary = d.get("inv", {})
+	for k in inv:
+		inv[k] = int(sinv.get(k, 0))
+	max_hp = int(d.get("max_hp", 10))
+	hp = clampi(int(d.get("hp", max_hp)), 1, max_hp)
+	bonus = int(d.get("bonus", 0))
+	var ow: Array = d.get("owned", [])
+	for i in mini(ow.size(), owned.size()):
+		owned[i] = bool(ow[i])
+	owned[0] = true
+	weapon_i = clampi(int(d.get("weapon", 0)), 0, CD.WEAPONS.size() - 1)
+	if not owned[weapon_i]:
+		owned[weapon_i] = true
+	var su: Dictionary = d.get("up", {})
+	for k in up:
+		up[k] = int(su.get(k, 0))
+	lantern = bool(d.get("lantern", false))
+	house_lv = clampi(int(d.get("house", 1)), 1, 3)
+	phouse_node.set_level(house_lv)
+	rest_t = float(d.get("rest", 0.0))
+	qi = clampi(int(d.get("qi", 0)), 0, QUESTS.size())
+	qc = float(d.get("qc", 0.0))
+	player.wp = _weapon()
+	player.position = Vector2(float(d.get("x", 16.0)), float(d.get("y", 120.0)))
+	for r in d.get("removed", []):
+		world.removed[Vector2i(int(r[0]), int(r[1]))] = float(r[2])
+	world.play_time = play_time
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if player != null and state == "play":
+			save_game()
+			if what != NOTIFICATION_WM_CLOSE_REQUEST:
+				set_paused(true)
+
+
+# ============================================================ duraklatma ve ayarlar
+func set_paused(v: bool) -> void:
+	if v and (dialog != null or shop != null or map_open or sleep_fx != null or player.dying > 0.0 or state != "play"):
+		return
+	paused = v
+	if v:
+		paused_at = real_time
+		save_game()
+	_release_input()
+
+
+func set_gfx(level: int) -> void:
+	gfx = clampi(level, 0, 2)
+	apply_gfx()
+	save_settings()
+
+
+func apply_gfx() -> void:
+	get_viewport().msaa_2d = Viewport.MSAA_2X if gfx == 2 else Viewport.MSAA_DISABLED
+	if shader_mat == null:
+		return
+	shader_mat.set_shader_parameter("quality", gfx)
+	fx.mul = [0.4, 0.7, 1.0][gfx]
+	ground_fx.mul = fx.mul
+	post_rect.visible = gfx == 2
+	vign_rect.visible = gfx == 1
+	for k in chunks:
+		for p in chunks[k]["props"]:
+			if is_instance_valid(p) and not p.opened:
+				p.material = _sprite_mat_for(p.kind)
+				p.shadow.material = shadow_sway_mat if (gfx > 0 and (p.kind == 1 or p.kind == 2 or p.kind == 8)) else shadow_mat
+
+
+func save_settings() -> void:
+	var f := FileAccess.open(SET_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"gfx": gfx, "vib": vib_on, "fps": show_fps, "guide": guide_on}))
+
+
+func _load_settings() -> void:
+	if not FileAccess.file_exists(SET_PATH):
+		return
+	var f := FileAccess.open(SET_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var d = JSON.parse_string(f.get_as_text())
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	gfx = clampi(int(d.get("gfx", 1)), 0, 2)
+	vib_on = bool(d.get("vib", true))
+	show_fps = bool(d.get("fps", false))
+	guide_on = bool(d.get("guide", true))
+
+
+# ============================================================ yağmur (ekran katmanı)
+class Rain:
+	extends Node2D
+	var main
+
+	func _ready() -> void:
+		visible = false
+
+	func _process(_dt: float) -> void:
+		visible = main.rain > 0.02 and main.state != "loading" and main.fx != null
+		if visible:
+			queue_redraw()
+
+	func _draw() -> void:
+		if main.fx == null or main.state == "loading" or main.rain <= 0.02:
+			return
+		var v := get_viewport_rect().size
+		var r: float = main.rain
+		var t: float = main.real_time
+		draw_rect(Rect2(Vector2.ZERO, v), Color(0.45, 0.52, 0.62, r * 0.12))
+		var n := int(170.0 * r * (0.5 + main.fx.mul * 0.5))
+		var pts := PackedVector2Array()
+		for i in n:
+			var h1 := fposmod(sin(i * 12.9898) * 43758.5453, 1.0)
+			var h2 := fposmod(sin(i * 78.233) * 12345.678, 1.0)
+			var sp := 900.0 + h1 * 500.0
+			var y := fposmod(h2 * v.y + t * sp, v.y + 40.0) - 20.0
+			var x := fposmod(h1 * v.x + t * sp * 0.18 + y * 0.18, v.x + 20.0) - 10.0
+			var ln := 12.0 + h2 * 10.0
+			pts.append(Vector2(x, y))
+			pts.append(Vector2(x - ln * 0.18, y - ln))
+		if pts.size() > 0:
+			draw_multiline(pts, Color(0.8, 0.86, 0.95, 0.42 * r), 1.2)
