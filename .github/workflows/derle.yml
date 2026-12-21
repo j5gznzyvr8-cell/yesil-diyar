@@ -7,7 +7,13 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: "4.3"
+  GODOT_VERSION: "4.7.2"
+  # Reklam eklentisi (Poing Studios AdMob). Yalnızca project.godot içinde açıksa indirilir.
+  # Sürüm, kaynak kodu ve dosya özetleri sabitlenmiştir; biri değişirse derleme durur.
+  ADMOB_VERSION: "v5.1.0"
+  ADMOB_COMMIT: "615974e9f66921a54e3c71c33db0856bdbf19d13"
+  ADMOB_ANDROID_SHA256: "f7fdf644d50c0e231d8f02ae044057e489d0bcafcf50e908a4858477e7ee05ee"
+  ADMOB_IOS_SHA256: "6e7f1c807761f9c0ad45d335ac4c74acd4bba7a31f9e1c7cd16a5220010cce71"
 
 jobs:
   kontrol-ve-android:
@@ -22,39 +28,79 @@ jobs:
 
       - name: Godot ve dışa aktarım şablonlarını indir
         run: |
-          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
-          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
-          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -fsSL --retry 3 -o godot.zip $BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          curl -fsSL --retry 3 -o tpl.tpz $BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q godot.zip
           sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
           TPL=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           mkdir -p $TPL
-          unzip -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz
-          mv templates/* $TPL/
-          rm -rf templates *.zip *.tpz
-          echo "Şablonlar:"; ls $TPL | grep -i -E "android|version" || true; cat $TPL/version.txt || true
+          unzip -q -j tpl.tpz "templates/android_*" "templates/version.txt" -d $TPL
+          rm -f godot.zip tpl.tpz
+          echo "Şablonlar:"; ls $TPL; cat $TPL/version.txt
+
+      - name: Reklam eklentisini indir
+        run: |
+          if ! grep -q 'addons/admob/plugin.cfg' project.godot; then echo "Reklam eklentisi kapalı, atlandı."; exit 0; fi
+          git clone -q --depth 1 --branch "$ADMOB_VERSION" https://github.com/poingstudios/godot-admob-plugin.git /tmp/admob
+          if [ "$(git -C /tmp/admob rev-parse HEAD)" != "$ADMOB_COMMIT" ]; then echo "::error::Reklam eklentisinin kaynağı beklenenden farklı"; exit 1; fi
+          mkdir -p addons
+          cp -R /tmp/admob/platforms/godot_editor/addons/admob addons/
+          rm -rf addons/admob/csharp addons/admob/gdscript/sample addons/admob/docs addons/admob/skills
+          URL=https://github.com/poingstudios/godot-admob-plugin/releases/download/$ADMOB_VERSION
+          curl -fsSL --retry 3 -o /tmp/admob-android.zip $URL/android-template-v${GODOT_VERSION}.zip
+          curl -fsSL --retry 3 -o /tmp/admob-ios.zip $URL/ios-template-v${GODOT_VERSION}.zip
+          echo "$ADMOB_ANDROID_SHA256  /tmp/admob-android.zip" | sha256sum -c -
+          echo "$ADMOB_IOS_SHA256  /tmp/admob-ios.zip" | sha256sum -c -
+          mkdir -p addons/admob/android/bin addons/admob/ios/bin
+          unzip -q -o /tmp/admob-android.zip -d addons/admob/android/bin
+          unzip -q -o /tmp/admob-ios.zip -d addons/admob/ios/bin
+          ls addons/admob addons/admob/android/bin/ads/libs
 
       - name: Android SDK paketleri ve hata ayıklama anahtarı
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;34.0.0" "platforms;android-34" > /dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;36.1.0" "platforms;android-36" "ndk;29.0.14206865" > /dev/null
           keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore $HOME/debug.keystore \
             -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
           echo "ANDROID_HOME=$ANDROID_HOME"; ls $ANDROID_HOME/build-tools
 
       - name: Projeyi içe aktar ve betikleri denetle
         run: |
-          timeout 600 godot --headless --import --path . 2>&1 | tee import.log || true
-          if grep -E "SCRIPT ERROR|Parse Error|Parser Error|Failed to load script" import.log; then
-            echo "::error::Betik hatası bulundu (yukarıya bak)"; exit 1
+          timeout 900 godot --headless --import --path . 2>&1 | tee import.log || true
+          # Yalnızca oyunun kendi dosyalarındaki hatalar derlemeyi durdurur (addons/ dışındakiler)
+          BAD=$(grep -A2 -E "SCRIPT ERROR|Parse Error|Parser Error|Failed to load script" import.log | grep -o 'res://[^ )":]*' | grep -v '^res://addons/' | sort -u || true)
+          if [ -n "$BAD" ]; then
+            echo "::error::Betik hatası bulundu: $(echo $BAD)"; exit 1
           fi
 
-      - name: Oyunu 15 saniye çalıştırıp çalışma hatalarını yakala
+      - name: Oyunu çalıştırıp otomatik dene
         run: |
           sudo apt-get install -y -qq xvfb > /dev/null
-          timeout 25 xvfb-run -a godot --path . --rendering-driver opengl3 --quit-after 900 2>&1 | tee run.log || true
-          if grep -E "SCRIPT ERROR|ERROR:.*res://" run.log; then
-            echo "::error::Çalışma sırasında hata (yukarıya bak)"; exit 1
+          timeout 1200 xvfb-run -a godot --path . --rendering-driver opengl3 --fixed-fps 30 --quit-after 20000 2>&1 | tee run.log || true
+          BAD=$(grep -A2 -E "SCRIPT ERROR|ERROR:.*res://" run.log | grep -o 'res://[^ )":]*' | grep -v '^res://addons/' | sort -u || true)
+          {
+            echo "## Otomatik deneme"
+            echo '```'
+            grep -E "^SMOKE" run.log || true
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
+          if [ -n "$BAD" ]; then
+            grep -A2 -E "SCRIPT ERROR|ERROR:.*res://" run.log | head -12 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
           fi
+          grep -E "^SMOKE: +HATA" run.log | while IFS= read -r line; do echo "::warning::$line"; done || true
+          if ! grep -q "SMOKE OK" run.log; then
+            echo "::warning::Otomatik deneme sonuna kadar gitmedi. Son adım: $(grep -E '^SMOKE' run.log | tail -1)"
+          fi
+
+      - name: Android derleme şablonunu kur
+        run: |
+          mkdir -p android/build
+          unzip -q ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip -d android/build
+          touch android/build/.gdignore
+          printf '%s' "${GODOT_VERSION}.stable" > android/.build_version
+          chmod +x android/build/gradlew || true
 
       - name: Android APK
         env:
@@ -63,7 +109,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p build ~/.config/godot
-          for f in editor_settings-4.tres editor_settings-4.3.tres; do
+          for f in editor_settings-4.tres editor_settings-4.7.tres; do
             printf '%s\n' '[gd_resource type="EditorSettings" format=3]' '' '[resource]' \
               "export/android/java_sdk_path = \"$JAVA_HOME\"" \
               "export/android/android_sdk_path = \"$ANDROID_HOME\"" \
@@ -73,20 +119,27 @@ jobs:
           done
           set +e
           godot --headless --verbose --path . --export-debug "Android" build/YesilDiyar.apk > export.log 2>&1
-          code=$?
           set -e
           grep -v -E "^(Loading|TextServer|Using|  )" export.log | tail -60 || true
           if [ ! -f build/YesilDiyar.apk ]; then
             {
               echo "## Android dışa aktarımı başarısız"
               echo '```'
-              grep -i -E "error|missing|invalid|not found|unable|template|keystore|sdk" export.log | tail -40 || true
+              grep -i -E "error|went wrong|failed|missing|invalid|not found|unable|template|keystore|sdk" export.log | tail -60 || true
               echo '```'
             } >> $GITHUB_STEP_SUMMARY
-            grep -i -E "error|missing|invalid|template|keystore|sdk" export.log | tail -15 | while IFS= read -r line; do echo "::error::$line"; done
+            grep -i -E "error|went wrong|could not|failed|missing|invalid" export.log | tail -15 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
           ls -la build
+          BT=$ANDROID_HOME/build-tools/36.1.0
+          {
+            echo "## Android APK"
+            echo '```'
+            $BT/aapt2 dump badging build/YesilDiyar.apk | grep -E "^(package|sdkVersion|minSdkVersion|targetSdkVersion|native-code)" || true
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
+          if ! $BT/zipalign -c -P 16 4 build/YesilDiyar.apk; then echo "::warning::APK 16 KB sayfa hizalamasına uymuyor (Google Play ister)"; fi
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -104,18 +157,38 @@ jobs:
   ios:
     needs: kontrol-ve-android
     if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
 
       - name: Godot ve şablonlar
         run: |
-          curl -sL -o godot.zip https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_macos.universal.zip
-          curl -sL -o tpl.tpz https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -fsSL --retry 3 -o godot.zip $BASE/Godot_v${GODOT_VERSION}-stable_macos.universal.zip
+          curl -fsSL --retry 3 -o tpl.tpz $BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
           unzip -q godot.zip
-          mkdir -p "$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
-          unzip -q tpl.tpz
-          mv templates/* "$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable/"
+          TPL="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TPL"
+          unzip -q -j tpl.tpz "templates/ios.zip" "templates/version.txt" -d "$TPL"
+          rm -f godot.zip tpl.tpz
+          ls "$TPL"; xcodebuild -version
+
+      - name: Reklam eklentisini indir
+        run: |
+          if ! grep -q 'addons/admob/plugin.cfg' project.godot; then echo "Reklam eklentisi kapalı, atlandı."; exit 0; fi
+          git clone -q --depth 1 --branch "$ADMOB_VERSION" https://github.com/poingstudios/godot-admob-plugin.git /tmp/admob
+          if [ "$(git -C /tmp/admob rev-parse HEAD)" != "$ADMOB_COMMIT" ]; then echo "::error::Reklam eklentisinin kaynağı beklenenden farklı"; exit 1; fi
+          mkdir -p addons
+          cp -R /tmp/admob/platforms/godot_editor/addons/admob addons/
+          rm -rf addons/admob/csharp addons/admob/gdscript/sample addons/admob/docs addons/admob/skills
+          URL=https://github.com/poingstudios/godot-admob-plugin/releases/download/$ADMOB_VERSION
+          curl -fsSL --retry 3 -o /tmp/admob-android.zip $URL/android-template-v${GODOT_VERSION}.zip
+          curl -fsSL --retry 3 -o /tmp/admob-ios.zip $URL/ios-template-v${GODOT_VERSION}.zip
+          echo "$ADMOB_ANDROID_SHA256  /tmp/admob-android.zip" | shasum -a 256 -c -
+          echo "$ADMOB_IOS_SHA256  /tmp/admob-ios.zip" | shasum -a 256 -c -
+          mkdir -p addons/admob/android/bin addons/admob/ios/bin
+          unzip -q -o /tmp/admob-android.zip -d addons/admob/android/bin
+          unzip -q -o /tmp/admob-ios.zip -d addons/admob/ios/bin
 
       - name: Xcode projesini çıkar
         run: |
