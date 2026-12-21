@@ -192,6 +192,7 @@ func _run() -> void:
 	_say("dışarı çıkıldı: " + str(ok))
 	await _stage7()
 	await _stage8()
+	await _stage9()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
 	get_tree().quit()
@@ -310,3 +311,39 @@ func _watch_mock() -> void:
 	await _until(func(): return m._reward_earned, 60)
 	m._on_close_pressed()
 	await _until(func(): return not main.ads.showing, 120)
+
+
+## Dağ eteği: karosu dağ sayılan ama yürünebilen noktalarda oyuncu kıpırdayabilmeli
+func _stage9() -> void:
+	var W = main.world
+	var tried := 0
+	var stuck := 0
+	for i in 60000:
+		if tried >= 6:
+			break
+		var a := randf() * TAU
+		var q: Vector2 = Vector2(cos(a), sin(a)) * randf_range(35.0, 250.0) * 32.0
+		var tx := floori(q.x / 32.0)
+		var ty := floori(q.y / 32.0)
+		if float(W.elev(tx + 0.5, ty + 0.5)) <= 0.78 or W.blocked(q.x, q.y, 10.0):
+			continue
+		tried += 1
+		var best := 0.0
+		for k in [KEY_W, KEY_A, KEY_S, KEY_D]:
+			main.player.position = q
+			main.hp = main.max_hp
+			_key(k, true)
+			await _until(func(): return false, 12)
+			_key(k, false)
+			best = maxf(best, main.player.position.distance_to(q))
+		if best < 8.0:
+			stuck += 1
+	_say("dağ eteğinde %d nokta denendi" % tried)
+	_check("dağ eteğinde takılma yok", stuck, 0)
+
+
+func _key(k: int, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k as Key
+	e.pressed = down
+	Input.parse_input_event(e)

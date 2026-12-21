@@ -292,6 +292,7 @@ const EN := {
 	"Ekranın üstünde kare hızı": "Frame rate at the top of the screen",
 	"Geri": "Back",
 	"Sürüm #.#": "Version #.#",
+	"Sürüm #.#.#": "Version #.#.#",
 	"El çizimi bir açık dünya macerası. Bütün çizimler, müzikler ve sesler bu oyun için koddan üretildi.\n\nGizlilik: Oynamak için internet gerekmez, kayıtların yalnızca telefonunda durur. İsteğe bağlı reklamları Google AdMob gösterir; AdMob bunun için reklam kimliği gibi cihaz bilgilerini kullanabilir.": "A hand-drawn open world adventure. All art, music and sounds were generated in code for this game.\n\nPrivacy: You can play without internet, and your saves stay only on your phone. Optional ads are shown by Google AdMob, which may use device information such as the advertising ID.",
 	"Gizlilik Politikası": "Privacy Policy",
 	"Kışa Hazırlık": "Ready for Winter",

@@ -17,7 +17,9 @@ const SOLID := [false, true, true, true, false, false, true, true, true]
 const OBJR := [0.0, 9.0, 9.0, 12.0, 0.0, 0.0, 11.0, 8.0, 7.0]
 const OBJHP := [0, 3, 3, 4, 0, 0, 0, 2, 2]
 const BNAME := ["Derin Su", "Sığ Su", "Kumsal", "Çayır", "Orman", "Kuru Ova", "Tepeler", "Dağlar", "Karlı Zirve"]
-const BSPEED := [0.0, 0.55, 0.9, 1.0, 0.92, 1.0, 0.85, 0.0, 0.0]
+## Yürüme hızı karonun ortasındaki biyoma göredir, geçilmezlik ise tam noktaya göre (terrain_blocked).
+## Bu yüzden hiçbir biyomun hızı 0 olamaz: dağ karosunun yürünebilir kenarında oyuncu kilitlenir.
+const BSPEED := [0.55, 0.55, 0.9, 1.0, 0.92, 1.0, 0.85, 0.8, 0.8]
 const FIRE := Vector2(16, 16)
 const SPAWN := Vector2(16, 120)
 

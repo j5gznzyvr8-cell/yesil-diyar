@@ -66,6 +66,8 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - *Hakkında:* Sürüm, kısa tanıtım, Gizlilik Politikası ve Lisanslar düğmeleri. Oyun motorunun lisansı yalnızca Lisanslar sayfasında yazar.
 - *Android geri tuşu:* Açık pencereyi kapatır, oyunu duraklatır, açılış ekranında çıkar.
 
+**Sürüm 1.2.1:** Dağ eteğinde oyuncunun kilitlenmesi düzeltildi (dağ karosunda yürüme hızı 0'dı). Kayalık kenarında kayarak ilerler, dar yarıklardan kendiliğinden çıkar.
+
 **Sürüm 1.2:**
 - *Godot 4.7.2:* Google Play'in istediği Android 16 (API 36) hedefi ve reklam eklentisi için motor yükseltildi. Android'de en az Android 7, iPhone'da en az iOS 15 gerekir.
 - *Ödüllü reklamlar (AdMob):* Yalnızca oyuncu isterse. Bayılınca düşen altını geri alma, ilan ödülünü ikiye katlama, Tolga'nın Market sekmesinde günde bir hediye. İnternet yoksa düğmeler görünmez.

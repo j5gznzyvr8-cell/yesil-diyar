@@ -147,6 +147,10 @@ var tips_saved = []
 var boat_owned := false
 var push_t := 0.0
 var push_msg_t := 0.0
+var safe_p := Vector2.INF   # oyuncunun son rahat durduğu nokta
+var crumb_t := 0.0
+var stuck_t := 0.0
+var esc_on := false
 var hp := 10
 var max_hp := 10
 var bonus := 0
@@ -213,7 +217,7 @@ var show_fps := false
 var guide_on := true
 var battery := false
 var lang := ""
-const VERSION := "1.2"
+const VERSION := "1.2.1"
 const PRIVACY_URL := "https://github.com/j5gznzyvr8-cell/yesil-diyar/blob/main/GIZLILIK.md"
 var gfx := 1                      # 0 Düşük, 1 Orta, 2 Yüksek
 var paused := false
@@ -1129,10 +1133,16 @@ func _game_step(dt: float) -> void:
 	if p.moving and p.atk <= 0.0:
 		p.dir = mv.angle()
 	var before: Vector2 = p.position
-	_move_body(p, mv * sp * dt + kb * dt, 10.0)
+	if esc_on and not in_dungeon:
+		p.position = p.position.move_toward(safe_p, 135.0 * dt)
+		if p.position.distance_to(safe_p) < 0.5:
+			esc_on = false
+	else:
+		_move_body(p, mv * sp * dt + kb * dt, 10.0)
 	kb *= pow(0.0005, dt)
 	# gerçekten yer değiştirmediyse yürüme animasyonu ve ayak sesi durur
 	var moved: bool = p.position.distance_to(before) > l * sp * dt * 0.2
+	_keep_safe(mv, l, moved, dt)
 	p.moving = p.moving and moved
 	if p.moving:
 		p.walk += dt * 11.0 * l
@@ -1258,10 +1268,57 @@ func _move_body(n: Node2D, d: Vector2, r: float) -> void:
 				s0 = s1
 		return
 	for i in steps:
+		var ok := false
 		if not _blocked(n.position.x + s.x, n.position.y, r, bo):
 			n.position.x += s.x
+			ok = absf(s.x) > 0.02
 		if not _blocked(n.position.x, n.position.y + s.y, r, bo):
 			n.position.y += s.y
+			ok = ok or absf(s.y) > 0.02
+		if not ok and n == player and not in_dungeon and s.length_squared() > 0.0001:
+			_slide(n, s, r, bo)
+
+
+## İki eksen de kapalıysa çapraz ve eğik yönleri dener; oyuncu eğri kayalıkların kenarından kayar
+const SLIDE_A := [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]
+
+
+func _slide(n: Node2D, s: Vector2, r: float, bo: bool) -> void:
+	for h in 2:
+		for i in SLIDE_A.size():
+			var a: float = SLIDE_A[i]
+			var u: Vector2 = s.rotated(a) * cos(a) * (0.35 if h == 1 else 1.0)
+			if not _blocked(n.position.x + u.x, n.position.y + u.y, r, bo):
+				n.position += u
+				return
+
+
+## Son çare: oyuncu dar bir yarığa sıkışıp geri çıkamazsa en son rahat durduğu noktaya kayar.
+## Yalnızca o noktaya doğru yürümek isterken çalışır; dağa doğru iterken bir şey yapmaz.
+func _keep_safe(mv: Vector2, l: float, moved: bool, dt: float) -> void:
+	if in_dungeon:
+		safe_p = Vector2.INF
+		esc_on = false
+		stuck_t = 0.0
+		return
+	if esc_on:
+		stuck_t = 0.0
+		return
+	var pos: Vector2 = player.position
+	if moved:
+		stuck_t = 0.0
+		crumb_t -= dt
+		if crumb_t <= 0.0 and not _blocked(pos.x, pos.y, 11.5, boat_owned):
+			crumb_t = 0.1
+			safe_p = pos
+	elif l > 0.5:
+		stuck_t += dt
+		if stuck_t > 0.25 and safe_p.is_finite():
+			var g: Vector2 = safe_p - pos
+			if g.length() > 0.5 and g.length() < 96.0 and g.dot(mv) > 0.0:
+				esc_on = true
+	else:
+		stuck_t = 0.0
 
 
 # ============================================================ düşmanlar
