@@ -168,6 +168,8 @@ var ach := {}
 var ach_t := 0.0
 var inv_prev := {}
 var ACHL: Array = ProgS.ACH
+var ads = null            # ödüllü reklamlar (ads.gd)
+var gift_day := ""        # günlük hediyenin son alındığı gün
 var kb := Vector2.ZERO
 var atk_cd := 0.0
 var hit_t := 0.0
@@ -262,11 +264,73 @@ func _ready() -> void:
 	else:
 		state = "title"
 		cam.position_smoothing_enabled = false
+	_setup_ads()
 	# GitHub derlemesinde otomatik zindan denemesi (telefonda çalışmaz)
 	if OS.get_environment("CI") == "true":
 		var sm = load("res://smoke.gd").new()
 		sm.main = self
 		add_child(sm)
+
+
+# ============================================================ ödüllü reklamlar
+## Reklam düğümü oyunun kökünde durur; yeni dünya kurulunca yeniden başlatılmaz.
+## Eklenti yoksa (bilgisayarda önizleme) ads boş kalır ve reklam düğmeleri hiç görünmez.
+func _setup_ads() -> void:
+	if not ResourceLoader.exists("res://addons/admob/gdscript/src/api/MobileAds.gd"):
+		return
+	ads = get_tree().root.get_node_or_null("Reklam")
+	if ads != null:
+		return
+	var S = load("res://ads.gd")
+	if S == null:
+		return
+	ads = S.new()
+	ads.name = "Reklam"
+	get_tree().root.add_child.call_deferred(ads)
+
+
+func ads_ok() -> bool:
+	return ads != null and ads.available()
+
+
+## Reklamı gösterir, sonuna kadar izlenirse on_reward çağrılır.
+## Reklam boyunca açık duran konuşma penceresi oyunu durdurur.
+func watch_ad(on_reward: Callable, thanks: String) -> void:
+	if not ads_ok():
+		open_dialog("Reklam", "Şu an gösterilecek reklam yok. Biraz sonra yeniden dene.", [{"l": "Tamam"}])
+		return
+	open_dialog("Reklam", "Reklam açılıyor…", [{"l": "Kapat"}])
+	ads.show_rewarded(_ad_done.bind(on_reward, thanks))
+
+
+func _ad_done(ok: bool, on_reward: Callable, thanks: String) -> void:
+	if ok:
+		on_reward.call()
+		snd.play("satin", null, 0.0, 0.0)
+		haptic(40)
+		save_game()
+		open_dialog("Teşekkürler!", thanks, [{"l": "Tamam"}])
+	else:
+		open_dialog("Reklam", "Reklam sonuna kadar izlenmedi, ödül verilmedi.", [{"l": "Tamam"}])
+
+
+## Tolga'nın günlük hediyesi: gerçek takvimde günde bir kez
+func gift_ready() -> bool:
+	return gift_day != Time.get_date_string_from_system()
+
+
+func gift_coin() -> int:
+	return 40 + lvl * 5
+
+
+func _take_gift(n: int) -> void:
+	gift_day = Time.get_date_string_from_system()
+	inv["coin"] += n
+	inv["iksir"] += 1
+
+
+func _add_coin(n: int) -> void:
+	inv["coin"] += n
 
 
 ## Bütün statik çizimleri bir kez dokuya basar
@@ -1521,7 +1585,13 @@ func _death_dialog() -> void:
 		cam.position = player.position
 		cam.reset_smoothing()
 		save_game()
-	open_dialog("Bayıldın!", txt, [{"l": "Uyan", "f": revive}])
+	var opts: Array = [{"l": "Uyan", "f": revive}]
+	if lost > 0 and ads_ok():
+		var watch := func():
+			revive.call()
+			watch_ad(_add_coin.bind(lost), "%d altının geri geldi." % lost)
+		opts.append({"l": "Reklam izle: %d altını geri al" % lost, "f": watch})
+	open_dialog("Bayıldın!", txt, opts)
 
 
 # ============================================================ toplama
@@ -2029,6 +2099,14 @@ func _final_stats() -> String:
 	return I18N.t("Seviye %d  •  Gün %d  •  %d düşman  •  %d balık  •  Başarım %d/%d" % [lvl, day_num(), int(stats["kills"]), int(stats["fish"]), ach_count(), ACHL.size()])
 
 
+## İlan ödülünden sonra: istersen reklam izleyip altını ikiye katla
+func _bounty_opts(coin: int) -> Array:
+	var opts: Array = [{"l": "Tamam"}]
+	if ads_ok():
+		opts.append({"l": "Reklam izle: +%d altın" % coin, "f": watch_ad.bind(_add_coin.bind(coin), "İlan ödülün ikiye katlandı: +%d altın." % coin)})
+	return opts
+
+
 func _talk_bounty(n: String, pal) -> void:
 	var head := I18N.t(n) + " · " + I18N.t("İlan Panosu") + " · " + I18N.t("Köy seviyesi %d" % village_lv())
 	if all_done():
@@ -2065,12 +2143,12 @@ func _talk_bounty(n: String, pal) -> void:
 			ground_fx.ring(player.position + Vector2(0, -10), 90.0, Color(1, 0.86, 0.35), 1.0, 4.0)
 			_ach_tick()
 			save_game()
-			open_dialog(head, txt + "\n\n" + I18N.t(FINALE) + "\n\n" + _final_stats(), [{"l": "Tamam"}], pal)
+			open_dialog(head, txt + "\n\n" + I18N.t(FINALE) + "\n\n" + _final_stats(), _bounty_opts(coin), pal)
 			return
 		var nb := cq()
 		txt += "\n\n" + I18N.t("Sıradaki ilan:") + " " + I18N.t(str(nb["t"])) + "\n" + I18N.t(str(nb["d"]))
 		save_game()
-		open_dialog(head, txt, [{"l": "Tamam"}], pal)
+		open_dialog(head, txt, _bounty_opts(coin), pal)
 	else:
 		var txt2 := I18N.t(str(b["d"])) + "\n\n" + I18N.t("İlerleme: %d / %d" % [mini(q_cur(), goal), goal]) + "\n" + I18N.t("Ödül: %d altın, %d XP" % [roundi(int(b["coin"]) * (1.0 + 0.1 * (village_lv() - 1))), int(b["xp"])])
 		open_dialog(head, I18N.t(str(b["t"])) + "\n" + txt2, [{"l": "Tamam"}], pal)
@@ -2238,6 +2316,12 @@ func shop_action(a: Dictionary) -> void:
 			if _pay(10):
 				inv["berry"] += 5
 				_shop_msg("5 böğürtlen alındı", Color("6ff08a"))
+		"gift":
+			if gift_ready() and ads_ok():
+				var gn := gift_coin()
+				close_shop()
+				watch_ad(_take_gift.bind(gn), "Günün hediyesi: %d altın ve 1 Şifa İksiri." % gn)
+			return
 		"lantern":
 			if _pay(80):
 				lantern = true
@@ -2402,7 +2486,7 @@ func save_game() -> void:
 	var d := {"v": 2, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
 		"weapon": weapon_i, "owned": owned, "up": up, "lantern": lantern, "house": house_lv, "rest": rest_t,
 		"rod": rod, "farm": farm.save_data(), "boat": boat_owned,
-		"xp": xp, "lvl": lvl, "bn": bn, "bounty": bounty, "stats": stats, "ach": ach.keys(),
+		"xp": xp, "lvl": lvl, "bn": bn, "bounty": bounty, "stats": stats, "ach": ach.keys(), "gift": gift_day,
 		"qi": qi, "qc": qc, "x": sp.x, "y": sp.y, "removed": rem, "fog": fogz, "fogN": MapS.N, "dg": dg}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -2455,6 +2539,7 @@ func _apply_save(d: Dictionary) -> void:
 	boat_owned = bool(d.get("boat", false))
 	lvl = clampi(int(d.get("lvl", 1)), 1, ProgS.MAX_LVL)
 	xp = maxi(0, int(d.get("xp", 0)))
+	gift_day = str(d.get("gift", ""))
 	bn = maxi(0, int(d.get("bn", 0)))
 	var sb = d.get("bounty", {})
 	if typeof(sb) == TYPE_DICTIONARY and sb.has("kind"):

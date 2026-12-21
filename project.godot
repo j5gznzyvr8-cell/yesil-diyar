@@ -2,6 +2,13 @@
 
 config_version=5
 
+[admob]
+
+general/android/enabled=true
+general/android/app_id="ca-app-pub-9762526867974155~3339998560"
+general/ios/enabled=true
+general/ios/app_id="ca-app-pub-9762526867974155~8644296132"
+
 [application]
 
 config/name="Yeşil Diyar"
@@ -25,6 +32,10 @@ window/size/window_height_override=844
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/admob/plugin.cfg")
 
 [input_devices]
 

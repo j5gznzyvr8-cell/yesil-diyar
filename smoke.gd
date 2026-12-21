@@ -191,6 +191,7 @@ func _run() -> void:
 	ok = await _until(func(): return not main.in_dungeon and main.trans == null, 300)
 	_say("dışarı çıkıldı: " + str(ok))
 	await _stage7()
+	await _stage8()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
 	get_tree().quit()
@@ -253,3 +254,59 @@ func _stage7() -> void:
 func _until_paused(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+
+## Ödüllü reklamlar: eklentinin bilgisayardaki sahte reklamıyla üç ödül de denenir
+func _stage8() -> void:
+	if main.ads == null:
+		_say("reklam eklentisi yok, atlandı")
+		return
+	main.inv["coin"] = 300
+	if not await _ad_ready():
+		return
+	main._death_dialog()
+	main.choose(main.dialog["opts"][1])
+	await _watch_mock()
+	_check("bayılınca altın geri geldi", int(main.inv["coin"]), 300)
+	if not await _ad_ready():
+		return
+	main.choose(main._bounty_opts(100)[1])
+	await _watch_mock()
+	_check("ilan ödülü ikiye katlandı", int(main.inv["coin"]), 400)
+	if not await _ad_ready():
+		return
+	var n: int = main.gift_coin()
+	var ik: int = main.inv["iksir"]
+	main.open_shop()
+	main.shop_action({"act": "tab", "i": 2})
+	await _until(func(): return false, 3)
+	main.shop_action({"act": "gift"})
+	await _watch_mock()
+	_check("günlük hediye altını", int(main.inv["coin"]), 400 + n)
+	_check("günlük hediye iksiri", int(main.inv["iksir"]), ik + 1)
+	_check("hediye bir kez alınır", int(main.gift_ready()), 0)
+
+
+func _check(what: String, got: int, want: int) -> void:
+	# altın, o sırada açılan bir başarımla da artabilir; bu yüzden fazlası sorun değil
+	if got == want or (want >= 100 and got > want):
+		_say("%s: tamam" % what)
+	else:
+		_say("HATA %s: %d olmalıydı, %d" % [what, want, got])
+
+
+func _ad_ready() -> bool:
+	var ok: bool = await _until(func(): return main.ads_ok(), 600)
+	if not ok:
+		_say("HATA sahte reklam yüklenmedi")
+	return ok
+
+
+func _watch_mock() -> void:
+	var F = load("res://addons/admob/internal/mock/mock_admob_factory.gd")
+	var m = F.get_mock_plugin("PoingGodotAdMobRewardedAd")
+	await _until(func(): return m._active_uid != -1 and m._timer_active, 60)
+	m._time_elapsed = 7.9
+	await _until(func(): return m._reward_earned, 60)
+	m._on_close_pressed()
+	await _until(func(): return not main.ads.showing, 120)

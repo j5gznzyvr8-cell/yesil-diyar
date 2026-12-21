@@ -1388,6 +1388,8 @@ func _shop_rows() -> Array:
 				cv += cnt2 * int(FA.CROPS[c]["price"])
 			rows.append({"icon": "havuc", "name": "Hasadı Sat", "desc": "%d ürün" % cnum, "btn": {"l": "+%d" % cv, "kind": "sell", "ok": cv > 0, "a": {"act": "sellcrop"}}})
 		_:
+			if main.gift_ready() and main.ads_ok():
+				rows.append({"icon": "gift", "name": "Günün Hediyesi", "desc": "Reklam izle: %d altın, 1 iksir" % main.gift_coin(), "btn": {"l": "İzle", "kind": "equip", "a": {"act": "gift"}}})
 			rows.append({"icon": "potion", "name": "Can İksiri", "desc": "Bütün canını hemen doldurur", "btn": {"l": "15", "kind": "buy", "ok": coin >= 15 and main.hp < main.max_hp, "a": {"act": "potion"}}})
 			rows.append({"icon": "berry", "name": "5 Böğürtlen", "desc": "Yolda ye, can kazan", "btn": {"l": "10", "kind": "buy", "ok": coin >= 10, "a": {"act": "berries"}}})
 			if not main.lantern:
@@ -1484,6 +1486,11 @@ func _shop_icon(k: String, i: int, base: Transform2D) -> void:
 			DU.shapes(self, [["r", -3.5, -13, 7, 8, 2, Color("cfe6f2")], ["c", 0, 2, 9, Color("e8405a")]], 2.0)
 			DU.fc(self, -3, -1, 2.5, Color(1, 1, 1, 0.5))
 			DU.frr(self, -4, -16, 8, 4, 1.5, Color("8a5a30"))
+		"gift":
+			DU.shapes(self, [["r", -11, -4, 22, 14, 2, Color("d6453d")], ["r", -13, -9, 26, 7, 2, Color("e8605a")]], 2.0)
+			DU.frr(self, -2, -9, 4, 19, 1, Color("ffd34d"))
+			DU.fc(self, -4, -12, 3.2, Color("ffd34d"))
+			DU.fc(self, 4, -12, 3.2, Color("ffd34d"))
 		"lantern":
 			DU.shapes(self, [["r", -7, -8, 14, 18, 3, Color("4a4450")]], 2.0)
 			DU.frr(self, -4.5, -5.5, 9, 13, 2, Color("ffd877"))
@@ -1782,8 +1789,9 @@ func _pause_ach(v: Vector2) -> void:
 
 func _pause_about(v: Vector2) -> void:
 	var w := minf(v.x - 32.0, 360.0) - 40.0
-	var lines := _wrap("El çizimi bir açık dünya macerası. Bütün çizimler, müzikler ve sesler bu oyun için koddan üretildi.\n\nGizlilik: Oyun hiçbir kişisel veri toplamaz, internet kullanmaz, reklam içermez. Kayıtların yalnızca telefonunda durur.", w, 12)
-	var R := _page_begin(v, 296.0 + lines.size() * 17.0)
+	var lines := _wrap("El çizimi bir açık dünya macerası. Bütün çizimler, müzikler ve sesler bu oyun için koddan üretildi.\n\nGizlilik: Oynamak için internet gerekmez, kayıtların yalnızca telefonunda durur. İsteğe bağlı reklamları Google AdMob gösterir; AdMob bunun için reklam kimliği gibi cihaz bilgilerini kullanabilir.", w, 12)
+	var pn: bool = main.ads != null and main.ads.privacy_needed()
+	var R := _page_begin(v, 296.0 + (54.0 if pn else 0.0) + lines.size() * 17.0)
 	var bx: float = R.x + 20.0
 	var bw: float = R.z - 40.0
 	var cy: float = R.y + 40.0
@@ -1797,6 +1805,9 @@ func _pause_about(v: Vector2) -> void:
 	cy += 10.0
 	_big_btn(Rect2(bx, cy, bw, 44), "Gizlilik Politikası", false, main.open_privacy)
 	cy += 54.0
+	if pn:
+		_big_btn(Rect2(bx, cy, bw, 44), "Reklam Tercihleri", false, main.ads.show_privacy)
+		cy += 54.0
 	_big_btn(Rect2(bx, cy, bw, 44), "Lisanslar", false, _go_page.bind("lic"))
 	cy += 54.0
 	_big_btn(Rect2(bx, cy, bw, 44), "Geri", false, _go_page.bind("main"))
@@ -1813,13 +1824,15 @@ func _pause_lic(v: Vector2) -> void:
 			if not lic_lines.is_empty():
 				lic_lines.append("")
 			lic_lines.append_array(_wrap(para.replace("\n", " "), w, 10))
-	var R := _page_begin(v, 142.0 + lic_lines.size() * 13.0)
+	var R := _page_begin(v, 158.0 + lic_lines.size() * 13.0)
 	var bx: float = R.x + 20.0
 	var bw: float = R.z - 40.0
 	var cy: float = R.y + 34.0
 	txt("Lisanslar", Vector2(v.x / 2.0, cy), 20, Color("ffd25e"), HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.8), true)
 	cy += 26.0
-	txt("Godot Engine · MIT", Vector2(bx, cy), 11, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	txt("Godot Engine · MIT   •   AdMob Plugin · MIT", Vector2(bx, cy), 11, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	cy += 16.0
+	txt("AdMob Plugin: Copyright (c) 2023-present Poing Studios", Vector2(bx, cy), 10, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
 	cy += 18.0
 	for ln in lic_lines:
 		txt(ln, Vector2(bx, cy), 10, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT)

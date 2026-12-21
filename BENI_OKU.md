@@ -66,6 +66,12 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - *Hakkında:* Sürüm, kısa tanıtım, Gizlilik Politikası ve Lisanslar düğmeleri. Oyun motorunun lisansı yalnızca Lisanslar sayfasında yazar.
 - *Android geri tuşu:* Açık pencereyi kapatır, oyunu duraklatır, açılış ekranında çıkar.
 
+**Sürüm 1.2:**
+- *Godot 4.7.2:* Google Play'in istediği Android 16 (API 36) hedefi ve reklam eklentisi için motor yükseltildi. Android'de en az Android 7, iPhone'da en az iOS 15 gerekir.
+- *Ödüllü reklamlar (AdMob):* Yalnızca oyuncu isterse. Bayılınca düşen altını geri alma, ilan ödülünü ikiye katlama, Tolga'nın Market sekmesinde günde bir hediye. İnternet yoksa düğmeler görünmez.
+- *Test / gerçek reklam:* `ads.gd` içindeki `TEST_ADS := true` oldukça Google'ın test reklamları gösterilir. Mağazada yayına çıkarken `false` yapılır.
+- Reklam eklentisi (`addons/admob`) depoda durmaz; GitHub derlemesi sabit bir sürümü indirip denetler.
+
 **Grafik kademeleri (duraklatma menüsü ya da açılış ekranı):**
 - Düşük: ışıklar ve sallanma kapalı, daha az ayrıntı; en akıcı
 - Orta (varsayılan): ışıklar, sallanma, bulut gölgeleri, hafif kenar karartma
@@ -85,6 +91,7 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - `dungeon.gd` Kadim Mağara (odalar, kapılar, tuzaklar, boss) · `cave.gd` mağara girişi
 - `fishing.gd` balık tutma · `farm.gd` tarla
 - `prog.gd` seviye, ilan ve başarım tabloları · `i18n.gd`, `lang_en.gd` İngilizce çeviri
+- `ads.gd` ödüllü reklamlar (AdMob)
 - `tips.gd` öğretici ipuçları · `icon*.png`, `splash.png` simge ve açılış görseli
 - `smoke.gd` yalnızca GitHub derlemesinde çalışan otomatik zindan denemesi (telefonda çalışmaz)
 - `sound.gd` ses sistemi, `sfx_*.ogg` / `amb_*.ogg` / `mus_*.ogg` sesler
