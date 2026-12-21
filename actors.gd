@@ -11,6 +11,7 @@ class Player:
 	var walk := 0.0
 	var moving := false
 	var sub := false
+	var boat := false
 	var atk := 0.0
 	var atk_dur := 0.25
 	var inv_t := 0.0
@@ -51,10 +52,15 @@ class Player:
 				ang = dir - 1.2 - (p / 0.22) * 0.5
 			else:
 				ang = dir - 1.7 + _eoc((p - 0.22) / 0.78) * 3.3
+		if boat and dying <= 0.0:
+			_boat(true)
+			off += Vector2(0, -3)
 		if attacking and up:
 			_arm(off, ang, reach, p)
-		CD.draw(self, Transform2D(0.0, off), {"pal": pal, "dir": dir, "walk": walk, "moving": moving and not attacking and dying <= 0.0,
+		CD.draw(self, Transform2D(0.0, off), {"pal": pal, "dir": dir, "walk": walk, "moving": moving and not attacking and dying <= 0.0 and not boat,
 			"sub": sub, "tilt": tilt, "time": time, "weapon": null if (attacking or dying > 0.0) else wp, "no_arm": attacking})
+		if boat and dying <= 0.0:
+			_boat(false)
 		if attacking and not up:
 			_arm(off, ang, reach, p)
 		if lantern and dying <= 0.0:
@@ -65,6 +71,52 @@ class Player:
 			DU.shapes(self, [["r", -3, -2, 6, 8, 1.5, Color("4a4450")]], 1.6)
 			DU.frr(self, -2, -0.5, 4, 5, 1, Color("ffd877"))
 			draw_set_transform(Vector2.ZERO)
+
+	## Kayık: önce gövde ve iç (karakterin arkası), sonra yakın kenar ve kürek (önü)
+	func _boat(back: bool) -> void:
+		var bob := sin(time * 2.6) * 1.2
+		var T := Transform2D(Vector2(1, 0), Vector2(0, 0.6), Vector2(0, 2.0 + bob)) * Transform2D(dir, Vector2.ZERO)
+		var hull := PackedVector2Array([Vector2(30, 0), Vector2(19, -12), Vector2(-17, -13), Vector2(-25, -8), Vector2(-25, 8), Vector2(-17, 13), Vector2(19, 12)])
+		var pts := PackedVector2Array()
+		for q in hull:
+			pts.append(T * q)
+		if back:
+			DU.fe(self, 0, 4 + bob, 30, 9, Color(0.02, 0.06, 0.14, 0.25))
+			draw_polyline(DU.ell(0, 3 + bob, 32 + sin(time * 3.0) * 1.5, 11), Color(1, 1, 1, 0.35), 1.4, true)
+			var q := pts.duplicate()
+			q.append(pts[0])
+			draw_polyline(q, DU.OUT, 5.0, true)
+			draw_colored_polygon(pts, Color("8a5a30"))
+			var inner := PackedVector2Array()
+			for v in hull:
+				inner.append(T * (v * Vector2(0.78, 0.68)))
+			draw_colored_polygon(inner, Color("5e3a1c"))
+			for k in [-6.0, 10.0]:
+				var a: Vector2 = T * Vector2(k, -9.0)
+				var b: Vector2 = T * Vector2(k, 9.0)
+				draw_line(a, b, Color("a87444"), 3.0, true)
+		else:
+			# yakın kenar: ekranda aşağıda kalan noktalar
+			var near := PackedVector2Array()
+			for v in pts:
+				if v.y >= 2.0 + bob - 0.5:
+					near.append(v)
+			if near.size() >= 2:
+				var sorted: Array = Array(near)
+				sorted.sort_custom(func(a, b): return a.x < b.x)
+				var line := PackedVector2Array(sorted)
+				draw_polyline(line, DU.OUT, 5.0, true)
+				draw_polyline(line, Color("a87444"), 2.6, true)
+			# kürek
+			var sw := sin(walk * 0.5) * 0.5 if moving else 0.15
+			var side := 1.0 if cos(dir) >= 0.0 else -1.0
+			var c := Vector2(side * 9.0, -12.0)
+			var a2 := PI / 2.0 + sw * side + 0.35 * side
+			var e1 := c + Vector2(cos(a2), sin(a2)) * 20.0
+			var e0 := c - Vector2(cos(a2), sin(a2)) * 10.0
+			draw_line(e0, e1, DU.OUT, 4.2, true)
+			draw_line(e0, e1, Color("c08a50"), 2.4, true)
+			DU.fe(self, e1.x, e1.y, 3.0, 5.0, Color("c08a50"), a2)
 
 	func _arm(off: Vector2, ang: float, reach: float, p: float) -> void:
 		var s := off + Vector2(cos(dir) * 1.5, -17.0)

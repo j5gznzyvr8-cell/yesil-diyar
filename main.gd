@@ -142,6 +142,9 @@ var fishing
 var farm
 var tips
 var tips_saved = []
+var boat_owned := false
+var push_t := 0.0
+var push_msg_t := 0.0
 var hp := 10
 var max_hp := 10
 var bonus := 0
@@ -968,19 +971,43 @@ func _game_step(dt: float) -> void:
 	p.moving = l > 0.1
 	var tpos := Vector2i(floori(p.position.x / TILE), floori(p.position.y / TILE))
 	var b := 3
+	var in_water := false
 	if in_dungeon:
 		p.sub = false
 	else:
 		b = world.biome(tpos.x, tpos.y)
-		p.sub = world.elev(p.position.x / TILE, p.position.y / TILE) < WorldS.E_SHAL
+		in_water = world.elev(p.position.x / TILE, p.position.y / TILE) < WorldS.E_SHAL
+		p.sub = in_water and not boat_owned
+	p.boat = in_water and boat_owned and not in_dungeon
 	var sp := 135.0 * (0.55 if p.sub else float(WorldS.BSPEED[b]))
+	if p.boat:
+		sp = 150.0
 	sp *= 1.0 + up["spd"] * 0.08 + (0.2 if rest_t > 0.0 else 0.0)
-	if p.moving:
-		if p.atk <= 0.0:
-			p.dir = mv.angle()
-		p.walk += dt * 11.0 * l
+	if p.moving and p.atk <= 0.0:
+		p.dir = mv.angle()
+	var before := p.position
 	_move_body(p, mv * sp * dt + kb * dt, 10.0)
 	kb *= pow(0.0005, dt)
+	# gerçekten yer değiştirmediyse yürüme animasyonu ve ayak sesi durur
+	var moved := p.position.distance_to(before) > l * sp * dt * 0.2
+	p.moving = p.moving and moved
+	if p.moving:
+		p.walk += dt * 11.0 * l
+	if l > 0.5 and not moved and not in_dungeon:
+		push_t += dt
+		if push_t > 0.6 and real_time > push_msg_t:
+			push_msg_t = real_time + 5.0
+			var ahead: Vector2 = p.position + mv.normalized() * 18.0
+			if world.out_of_world(ahead.x, ahead.y):
+				toast("Dünyanın sonu: ötesi uçsuz bucaksız okyanus")
+			else:
+				var ea: float = world.elev(ahead.x / TILE, ahead.y / TILE)
+				if ea < WorldS.E_DEEP and not boat_owned:
+					toast("Derin su · Tolga'dan kayık alırsan geçebilirsin")
+				elif ea > WorldS.E_MOUNT:
+					toast("Sarp dağ · buradan tırmanılmaz")
+	else:
+		push_t = 0.0
 	var st := int(p.walk / PI)
 	if st != step_i:
 		step_i = st
@@ -988,6 +1015,9 @@ func _game_step(dt: float) -> void:
 			if in_dungeon:
 				fx.dust(p.position, Color(0.5, 0.48, 0.54, 0.45), 1)
 				snd.step("tas")
+			elif p.boat:
+				ground_fx.ring(p.position - Vector2(cos(p.dir), sin(p.dir) * 0.6) * 20.0, 16.0, Color.WHITE, 0.7, 1.4)
+				snd.play("adim_su", null, -12.0, 0.15)
 			elif p.sub:
 				ground_fx.ring(p.position + Vector2(0, -3), 14.0, Color.WHITE, 0.6, 1.4)
 				snd.step("su")
@@ -1047,19 +1077,37 @@ func _game_step(dt: float) -> void:
 				bush_regrow.erase(r)
 
 
-func _blocked(x: float, y: float, r: float) -> bool:
+func _blocked(x: float, y: float, r: float, boat: bool = false) -> bool:
 	if in_dungeon and dungeon != null:
 		return dungeon.blocked(x, y, r)
-	return world.blocked(x, y, r)
+	return world.blocked(x, y, r, boat)
 
 
 func _move_body(n: Node2D, d: Vector2, r: float) -> void:
 	var steps := maxi(1, ceili(maxf(absf(d.x), absf(d.y)) / 6.0))
 	var s := d / steps
+	var bo := n == player and boat_owned and not in_dungeon
+	# Kurtarma: gövde zaten bir engelin içine taşmışsa (girintili kıyı, yeniden büyüyen ağaç,
+	# kapanan kapı) normal çarpışma her yönü kapatır. O zaman içinden çıkmasına izin ver.
+	if n == player and _blocked(n.position.x, n.position.y, r, bo):
+		if in_dungeon:
+			n.position += d
+			return
+		var s0: int = world.block_score(n.position.x, n.position.y, r, bo)
+		for i in steps:
+			var np: Vector2 = n.position + s
+			if s0 == 0:
+				n.position = np
+				continue
+			var s1: int = world.block_score(np.x, np.y, r, bo)
+			if s1 < s0 or (s1 == s0 and s0 < 17):
+				n.position = np
+				s0 = s1
+		return
 	for i in steps:
-		if not _blocked(n.position.x + s.x, n.position.y, r):
+		if not _blocked(n.position.x + s.x, n.position.y, r, bo):
 			n.position.x += s.x
-		if not _blocked(n.position.x, n.position.y + s.y, r):
+		if not _blocked(n.position.x, n.position.y + s.y, r, bo):
 			n.position.y += s.y
 
 
@@ -1869,6 +1917,10 @@ func shop_action(a: Dictionary) -> void:
 			if _pay(80):
 				lantern = true
 				_shop_msg("Fener alındı!", Color("6ff08a"))
+		"boat":
+			if not boat_owned and _pay(120):
+				boat_owned = true
+				_shop_msg("Kayık senin! Suya yürü, kendiliğinden binersin", Color("6ff08a"))
 		"rod":
 			if rod == 0 and _pay(40):
 				rod = 1
@@ -2024,7 +2076,7 @@ func save_game() -> void:
 	var sp: Vector2 = world.cave + Vector2(0, 40) if in_dungeon else player.position
 	var d := {"v": 2, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
 		"weapon": weapon_i, "owned": owned, "up": up, "lantern": lantern, "house": house_lv, "rest": rest_t,
-		"rod": rod, "farm": farm.save_data(),
+		"rod": rod, "farm": farm.save_data(), "boat": boat_owned,
 		"qi": qi, "qc": qc, "x": sp.x, "y": sp.y, "removed": rem, "fog": fogz, "fogN": MapS.N, "dg": dg}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -2074,6 +2126,7 @@ func _apply_save(d: Dictionary) -> void:
 		up[k] = int(su.get(k, 0))
 	lantern = bool(d.get("lantern", false))
 	rod = clampi(int(d.get("rod", 0)), 0, 2)
+	boat_owned = bool(d.get("boat", false))
 	var sf = d.get("farm", [])
 	if typeof(sf) == TYPE_ARRAY:
 		farm.load_data(sf)

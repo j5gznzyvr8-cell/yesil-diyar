@@ -16,6 +16,7 @@ const TIPS := {
 	"boss": {"t": "Yerdeki kırmızı çemberlerden uzak dur: saldırı oraya iner.", "to": "", "d": 6.0},
 	"fish": {"t": "Olta aldın! Su kenarına git, yeşil düğme \"Balık tut\" olur.", "to": "act", "d": 9.0},
 	"farm": {"t": "Tohum aldın! Evinin sağındaki tarlaya ek ve her gün sula.", "to": "", "d": 9.0},
+	"boat": {"t": "Kayığın var! Suya doğru yürü, kendiliğinden binersin; derin sulara açılabilirsin.", "to": "", "d": 9.0},
 }
 const BASIC := ["move", "act", "attack", "quest", "map", "bag"]
 
@@ -116,6 +117,8 @@ func _next() -> String:
 		return "night"
 	if not _has("bag") and played > 60.0:
 		return "bag"
+	if not _has("boat") and M.boat_owned:
+		return "boat"
 	if not _has("fish") and M.rod > 0:
 		return "fish"
 	if not _has("farm") and int(M.inv["seed_havuc"]) + int(M.inv["seed_misir"]) + int(M.inv["seed_kabak"]) > 0:

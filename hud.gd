@@ -355,6 +355,11 @@ func icon(k: String, x: float, y: float, ci: CanvasItem = null) -> void:
 			c.draw_line(Vector2(x + 7, y - 9), Vector2(x + 7, y + 4), Color(1, 1, 1, 0.8), 1.0)
 			DU.fc(c, x + 7, y + 5, 2.2, Color("e8403a"))
 			DU.fc(c, x - 4, y + 4, 2.5, Color("5a5a62"))
+		"boat":
+			DU.shapes(c, [["p", DU.v2([x - 11, y - 2, x + 11, y - 2, x + 7, y + 6, x - 7, y + 6]), Color("8a5a30")]], 1.8)
+			c.draw_line(Vector2(x - 8, y - 2), Vector2(x + 8, y - 2), Color("c08a50"), 2.0)
+			c.draw_line(Vector2(x + 2, y - 10), Vector2(x - 4, y + 8), Color("c08a50"), 2.0, true)
+			c.draw_polyline(DU.v2([x - 13, y + 8, x - 6, y + 10, x + 6, y + 10, x + 13, y + 8]), Color(0.6, 0.85, 1.0, 0.8), 1.4, true)
 		"bag":
 			DU.shapes(c, [["e", x, y + 2, 8.5, 7.5, 0.0, Color("a8743e")], ["r", x - 4, y - 9, 8, 5, 2, Color("8a5a30")]], 1.8)
 			c.draw_line(Vector2(x - 5, y - 4), Vector2(x + 5, y - 4), Color("e8c25a"), 1.6)
@@ -1265,6 +1270,8 @@ func _shop_rows() -> Array:
 					row["btn"] = {"l": str(costs[lv]), "kind": "buy", "ok": coin >= int(costs[lv]), "a": {"act": "up", "i": i}}
 				rows.append(row)
 		3:
+			if not main.boat_owned:
+				rows.append({"icon": "boat", "name": "Kayık", "desc": "Derin suya girebilirsin", "btn": {"l": "120", "kind": "buy", "ok": coin >= 120, "a": {"act": "boat"}}})
 			if main.rod == 0:
 				rows.append({"icon": "olta", "name": "Olta", "desc": "Su kenarında Balık tut", "btn": {"l": "40", "kind": "buy", "ok": coin >= 40, "a": {"act": "rod"}}})
 			for cid in FA.CORDER:
@@ -1303,6 +1310,8 @@ func _bag_rows() -> Array:
 	var S: Dictionary = main.shop
 	var inv: Dictionary = main.inv
 	if int(S["tab"]) == 0:
+		if main.boat_owned:
+			rows.append({"icon": "boat", "name": "Kayık", "desc": "Suya yürü, kendiliğinden binersin", "btn": {"l": "Var", "kind": "on"}})
 		if main.rod > 0:
 			rows.append({"icon": "olta", "name": "Usta Olta" if main.rod >= 2 else "Olta", "desc": "Su kenarında kullan", "btn": {"l": "Kullan", "kind": "equip", "a": {"act": "fishnow"}}})
 		var parts := PackedStringArray()

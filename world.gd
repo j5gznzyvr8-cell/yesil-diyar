@@ -400,18 +400,38 @@ func has_berries(tx: int, ty: int) -> bool:
 	return float(picked.get(Vector2i(tx, ty), 0.0)) <= play_time
 
 
-func terrain_blocked(x: float, y: float) -> bool:
+func terrain_blocked(x: float, y: float, boat: bool = false) -> bool:
 	var e := elev(x / TILE, y / TILE)
-	return e < E_DEEP or e > E_MOUNT
+	return (e < E_DEEP and not boat) or e > E_MOUNT
 
 
-func blocked(x: float, y: float, r: float) -> bool:
-	if absf(x) > (WORLD_T - 8.0) * TILE or absf(y) > (WORLD_T - 8.0) * TILE:
+func out_of_world(x: float, y: float) -> bool:
+	return absf(x) > (WORLD_T - 8.0) * TILE or absf(y) > (WORLD_T - 8.0) * TILE
+
+
+## Bir noktanın engelin ne kadar içinde olduğu (takılan karakteri kurtarmak için)
+func block_score(x: float, y: float, r: float, boat: bool = false) -> int:
+	var n := 0
+	var ex := maxf(absf(x), absf(y)) - (WORLD_T - 8.0) * TILE
+	if ex > 0.0:
+		n += 40 + int(ex)
+	if terrain_blocked(x, y, boat):
+		n += 1
+	for q in ring:
+		if terrain_blocked(x + q.x * r, y + q.y * r, boat):
+			n += 1
+		if terrain_blocked(x + q.x * r * 0.5, y + q.y * r * 0.5, boat):
+			n += 1
+	return n
+
+
+func blocked(x: float, y: float, r: float, boat: bool = false) -> bool:
+	if out_of_world(x, y):
 		return true
-	if terrain_blocked(x, y):
+	if terrain_blocked(x, y, boat):
 		return true
 	for q in ring:
-		if terrain_blocked(x + q.x * r, y + q.y * r):
+		if terrain_blocked(x + q.x * r, y + q.y * r, boat):
 			return true
 	var t0x := floori((x - r - 16.0) / TILE)
 	var t1x := floori((x + r + 16.0) / TILE)

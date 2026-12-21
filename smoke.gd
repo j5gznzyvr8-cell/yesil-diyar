@@ -33,6 +33,7 @@ func _stage5() -> void:
 		main.shop_action({"act": "tab", "i": t})
 		await _until(func(): return false, 2)
 	main.shop_action({"act": "rod"})
+	main.shop_action({"act": "boat"})
 	for c in ["havuc", "misir", "kabak"]:
 		main.shop_action({"act": "seed", "id": c, "n": 3, "cost": 10})
 	main.close_shop()
@@ -85,6 +86,25 @@ func _stage5() -> void:
 	main.shop_action({"act": "sellcrop"})
 	main.close_shop()
 	_say("aşama 5 denendi (olta %d, altın %d)" % [main.rod, main.inv["coin"]])
+	# kayık: en yakın derin suyu bul, kayıkla gez
+	var wp := Vector2.INF
+	for rr in range(8, 140, 4):
+		for k in 24:
+			var a := TAU * k / 24.0
+			var q := Vector2(cos(a), sin(a)) * rr * 32.0
+			if main.world.elev(q.x / 32.0, q.y / 32.0) < 0.28:
+				wp = q
+				break
+		if wp != Vector2.INF:
+			break
+	if wp != Vector2.INF:
+		main.player.position = wp
+		for i in 40:
+			main._move_body(main.player, Vector2(3, 1), 10.0)
+			await _until(func(): return false, 1)
+		_say("kayık: %s, suda: %s" % [str(main.boat_owned), str(main.player.boat)])
+	main.player.position = Vector2(0, 120)
+	await _until(func(): return false, 3)
 
 
 func _say(s: String) -> void:
