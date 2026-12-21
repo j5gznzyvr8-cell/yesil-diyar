@@ -985,11 +985,11 @@ func _game_step(dt: float) -> void:
 	sp *= 1.0 + up["spd"] * 0.08 + (0.2 if rest_t > 0.0 else 0.0)
 	if p.moving and p.atk <= 0.0:
 		p.dir = mv.angle()
-	var before := p.position
+	var before: Vector2 = p.position
 	_move_body(p, mv * sp * dt + kb * dt, 10.0)
 	kb *= pow(0.0005, dt)
 	# gerçekten yer değiştirmediyse yürüme animasyonu ve ayak sesi durur
-	var moved := p.position.distance_to(before) > l * sp * dt * 0.2
+	var moved: bool = p.position.distance_to(before) > l * sp * dt * 0.2
 	p.moving = p.moving and moved
 	if p.moving:
 		p.walk += dt * 11.0 * l
@@ -1086,7 +1086,7 @@ func _blocked(x: float, y: float, r: float, boat: bool = false) -> bool:
 func _move_body(n: Node2D, d: Vector2, r: float) -> void:
 	var steps := maxi(1, ceili(maxf(absf(d.x), absf(d.y)) / 6.0))
 	var s := d / steps
-	var bo := n == player and boat_owned and not in_dungeon
+	var bo: bool = n == player and boat_owned and not in_dungeon
 	# Kurtarma: gövde zaten bir engelin içine taşmışsa (girintili kıyı, yeniden büyüyen ağaç,
 	# kapanan kapı) normal çarpışma her yönü kapatır. O zaman içinden çıkmasına izin ver.
 	if n == player and _blocked(n.position.x, n.position.y, r, bo):
