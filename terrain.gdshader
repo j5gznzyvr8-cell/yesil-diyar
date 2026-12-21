@@ -76,14 +76,17 @@ void fragment() {
 	vec3 wc = mix(bottom * vec3(0.62, 0.9, 0.88), vec3(0.08, 0.36, 0.56), smoothstep(0.0, 0.45, depth));
 	wc = mix(wc, vec3(0.035, 0.16, 0.34), smoothstep(0.45, 1.0, depth));
 	float wv = 1.0;
-	if (quality > 0) {
-		vec2 q = wp / 11.0;
-		float c1 = vn(q + vec2(t * 0.35, t * 0.2));
-		float c2 = vn(q * 1.3 - vec2(t * 0.25, -t * 0.3) + 3.7);
-		float caus = pow(1.0 - abs(c1 - c2), 8.0);
-		wc += vec3(0.85, 1.0, 0.95) * caus * 0.3 * (1.0 - smoothstep(0.08, 0.55, depth)) * (0.4 + day * 0.6);
+	if (quality > 0 && depth > 0.001) {
 		float w1 = vn(wp / 18.0 + vec2(t * 0.22, t * 0.1));
-		float w2 = vn(wp / 13.0 - vec2(t * 0.12, t * 0.25) + 9.0);
+		float w2 = w1;
+		if (quality == 2) {
+			vec2 q = wp / 11.0;
+			float c1 = vn(q + vec2(t * 0.35, t * 0.2));
+			float c2 = vn(q * 1.3 - vec2(t * 0.25, -t * 0.3) + 3.7);
+			float caus = pow(1.0 - abs(c1 - c2), 8.0);
+			wc += vec3(0.85, 1.0, 0.95) * caus * 0.3 * (1.0 - smoothstep(0.08, 0.55, depth)) * (0.4 + day * 0.6);
+			w2 = vn(wp / 13.0 - vec2(t * 0.12, t * 0.25) + 9.0);
+		}
 		wv = w1 + w2;
 		wc *= 0.93 + wv * 0.07;
 		wc = mix(wc, sky, 0.2 * smoothstep(0.1, 0.8, depth));
@@ -100,7 +103,7 @@ void fragment() {
 	// ---- kum (suya yakın kısım ıslak ve koyu)
 	vec3 sc = mix(vec3(0.70, 0.61, 0.42), vec3(0.93, 0.85, 0.64), smoothstep(0.381, 0.394, e));
 	sc *= 0.95 + n1 * 0.07 + n3 * 0.03;
-	if (quality > 0) {
+	if (quality == 2) {
 		sc *= 1.0 + sin(wp.y * 0.32 + wp.x * 0.05 + vn(wp / 26.0) * 7.0) * 0.025;
 	}
 
@@ -110,7 +113,7 @@ void fragment() {
 	lc *= 0.9 + n1 * 0.1 + n2 * 0.07 + (blades - 0.5) * 0.08;
 	lc = mix(lc, lc * vec3(1.09, 1.05, 0.84), smoothstep(0.55, 0.8, macro) * 0.55);
 	if (quality > 0) {
-		float ws = sin(dot(wp, vec2(0.012, 0.008)) - t * 1.4 + vn(wp / 60.0) * 3.0);
+		float ws = sin(dot(wp, vec2(0.012, 0.008)) - t * 1.4 + (quality == 2 ? vn(wp / 60.0) * 3.0 : macro * 3.0));
 		lc *= 1.0 + smoothstep(0.55, 1.0, ws) * 0.06 * day * (1.0 - smoothstep(0.62, 0.68, e));
 	}
 	lc = mix(lc, vec3(0.60, 0.61, 0.43) * (0.92 + n1 * 0.12), smoothstep(0.64, 0.70, e));
@@ -134,14 +137,14 @@ void fragment() {
 	c *= 1.0 - smoothstep(0.12, 0.32, dirt) * (1.0 - smoothstep(0.32, 0.6, dirt)) * 0.14;
 
 	// ---- dağın güney yüzündeki uçurum
-	float up1 = DAT(lp - vec2(0.0, 6.0)).r;
-	float up2 = DAT(lp - vec2(0.0, 13.0)).r;
+	float up1 = eU;
+	float up2 = e > 0.5 ? DAT(lp - vec2(0.0, 13.0)).r : 0.0;
 	float cliff = (1.0 - step(0.78, e)) * step(0.3, e) * max(step(0.78, up1), step(0.78, up2));
 	vec3 cc = vec3(0.40, 0.38, 0.44) * (0.86 + 0.18 * h12(vec2(floor(wp.x / 3.0), 7.0)));
 	cc *= mix(1.0, 0.78, step(0.78, up2) * (1.0 - step(0.78, up1)));
 	c = mix(c, cc, cliff);
 	sh = mix(sh, 1.0, cliff);
-	float rim = step(0.78, e) * (1.0 - step(0.78, DAT(lp + vec2(0.0, 4.0)).r));
+	float rim = step(0.78, e) * (1.0 - step(0.78, eD));
 	sh *= 1.0 + rim * 0.18;
 
 	// ---- ışığı uygula (su daha az etkilenir), karın gölgesi mavimsi
@@ -152,7 +155,7 @@ void fragment() {
 	// ---- bulut gölgeleri ve ıslaklık
 	if (quality > 0) {
 		vec2 cq = wp / 380.0 + cloud_off;
-		float cl = vn(cq) * 0.65 + vn(cq * 2.03 + 7.1) * 0.35;
+		float cl = quality == 2 ? vn(cq) * 0.65 + vn(cq * 2.03 + 7.1) * 0.35 : vn(cq);
 		float cs = smoothstep(0.66 - cloud_amt * 0.3, 0.84 - cloud_amt * 0.25, cl);
 		c *= 1.0 - cs * 0.24 * day;
 	}

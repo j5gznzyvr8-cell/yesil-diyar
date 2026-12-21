@@ -32,6 +32,7 @@ var speed := 1.0
 var timer := 0.0
 var probe_t := 0.0
 var probe_p := Vector2.INF
+var total := 0.0
 
 
 func _ready() -> void:
@@ -65,18 +66,21 @@ func label() -> String:
 			return "Çek!"
 		"done":
 			return "…"
-	return "Topla"
+	return "Bırak"
 
 
 func start(p: Vector2) -> void:
 	active = true
 	stage = "cast"
 	t = 0.0
+	total = 0.0
 	target = p
 	main.player.dir = (p - main.player.position).angle()
 	main.player.moving = false
 	main.snd.play("olta_at", null, -2.0, 0.08)
-	main._release_input()
+	main.attack_held = false
+	main.hud.atk_id = -1
+	queue_redraw()
 
 
 func cancel(msg: String) -> void:
@@ -109,6 +113,10 @@ func update(dt: float) -> void:
 	if not active:
 		return
 	t += dt
+	total += dt
+	if total > 25.0 or main.player.dying > 0.0:
+		cancel("Olta toplandı")
+		return
 	match stage:
 		"cast":
 			if t >= 0.45:
@@ -202,10 +210,11 @@ func _draw() -> void:
 		return
 	var pp: Vector2 = main.player.position
 	var a: float = main.player.dir
-	var hand := pp + Vector2(cos(a) * 6.0, -16.0)
-	var tip := pp + Vector2(cos(a) * 26.0, -40.0 + sin(a) * 6.0)
-	draw_line(hand, tip, Color("2b1a0e"), 4.0, true)
-	draw_line(hand, tip, Color("9a6a3a"), 2.2, true)
+	var hand := pp + Vector2(cos(a) * 7.0, -16.0)
+	var tip := pp + Vector2(cos(a) * 34.0, -50.0 + sin(a) * 8.0)
+	draw_line(hand, tip, Color("2b1a0e"), 5.0, true)
+	draw_line(hand, tip, Color("b07a44"), 3.0, true)
+	DU.fc(self, hand.x, hand.y, 3.0, Color("5a5a62"))
 	var bob := target
 	var rt: float = main.real_time
 	match stage:

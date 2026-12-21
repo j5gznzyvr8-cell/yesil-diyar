@@ -36,6 +36,7 @@ var banner = null
 var confetti: Array = []
 var map_view
 var map_marks
+var tip_rect := Rect2()
 
 
 func _ready() -> void:
@@ -147,6 +148,11 @@ func on_touch(idx: int, p: Vector2, pressed: bool) -> bool:
 				main.snd.ui()
 				main.choose(b["o"])
 				return true
+		return true
+	if tip_rect.size.x > 0.0 and tip_rect.has_point(p) and main.tips != null:
+		main.snd.ui()
+		main.tips.dismiss()
+		tip_rect = Rect2()
 		return true
 	if p.distance_to(pause_pos()) < 24.0:
 		main.snd.ui()
@@ -431,6 +437,8 @@ func _draw() -> void:
 	if main.state == "loading":
 		_loading(v)
 		return
+	if main.gfx == 1:
+		_vignette(v)
 	if main.state == "title":
 		_title(v)
 		return
@@ -525,6 +533,9 @@ func _draw() -> void:
 		_boss_bar(v)
 		_fishing_hud(v)
 		_controls(v)
+		_tip(v)
+	else:
+		tip_rect = Rect2()
 	if main.dialog != null:
 		_dialog(v)
 	if main.shop != null:
@@ -537,6 +548,52 @@ func _draw() -> void:
 		_trans(v)
 	if main.paused:
 		_pause_menu(v)
+
+
+## Öğretici balonu: metin, hedefe ok ve hedefte yanıp sönen halka
+func _tip(v: Vector2) -> void:
+	tip_rect = Rect2()
+	var T = main.tips
+	if T == null or T.cur == "":
+		return
+	var to: String = T.target()
+	var L := layout()
+	var tp := Vector2.INF
+	match to:
+		"joy":
+			tp = Vector2(safe.position.x + 92, minf(safe.end.y, v.y) - 104)
+		"act", "atk", "eat", "bag":
+			var c: Vector3 = L[to]
+			tp = Vector2(c.x, c.y)
+		"map":
+			tp = mini_rect().get_center()
+		"quest":
+			tp = Vector2(safe.position.x + 110, safe.position.y + 12 + 30 + 35 + 26)
+	var w := minf(v.x - 40.0, 330.0)
+	var lines := _wrap(T.text(), w - 40.0, 14)
+	var h := 34.0 + lines.size() * 19.0
+	var top_t: bool = tp != Vector2.INF and tp.y < v.y * 0.5
+	var y := safe.position.y + 196.0 if top_t else minf(safe.end.y, v.y) - 290.0 - h
+	var x := (v.x - w) / 2.0
+	var a := clampf(T.t * 4.0, 0.0, 1.0)
+	if tp != Vector2.INF:
+		var pulse := fmod(main.real_time, 1.2) / 1.2
+		draw_arc(tp, 30.0 + pulse * 20.0, 0, TAU, 40, Color(1, 0.85, 0.3, 0.9 * (1.0 - pulse) * a), 3.0, true)
+		var from := Vector2(clampf(tp.x, x + 30.0, x + w - 30.0), y if top_t else y + h)
+		var dir := (tp - from).normalized()
+		var end := tp - dir * 38.0
+		if from.distance_to(end) > 12.0:
+			draw_line(from, end, Color(1, 0.85, 0.3, a), 3.0, true)
+			draw_set_transform(end, dir.angle())
+			DU.fp(self, [6, 0, -8, -7, -8, 7], Color(1, 0.85, 0.3, a))
+			draw_set_transform(Vector2.ZERO)
+	panel(x, y, w, h, 14)
+	DU.frr(self, x, y + 8, 4, h - 16, 2, Color("ffc933"))
+	txt("İPUCU", Vector2(x + 16, y + 15), 10, Color("ffc933"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	txt("dokun: tamam", Vector2(x + w - 12, y + 15), 10, Color(1, 1, 1, 0.45), HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in lines.size():
+		txt(lines[i], Vector2(x + 16, y + 34 + i * 19), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	tip_rect = Rect2(x, y, w, h)
 
 
 func _fishing_hud(v: Vector2) -> void:
@@ -596,6 +653,19 @@ func _boss_bar(v: Vector2) -> void:
 	DU.frr(self, x, y, maxf(10.0, w * f), 10, 5, Color("ff8a3a") if b.phase == 2 else Color("ff5b6b"))
 	DU.frr(self, x + 3, y + 1.5, maxf(4.0, w * f - 6.0), 3, 1.5, Color(1, 1, 1, 0.28))
 	draw_line(Vector2(x + w / 2.0, y - 1), Vector2(x + w / 2.0, y + 11), Color(1, 1, 1, 0.45), 1.5)
+
+
+## Orta grafik: kenar karartma (tam ekran gölgelendirici yerine birkaç çokgen; çok ucuz)
+func _vignette(v: Vector2) -> void:
+	var n := clampf(main.darkness() / 0.6, 0.0, 1.0)
+	var c := Color(0, 0, 0, 0.26 + n * 0.2)
+	var t := Color(0, 0, 0, 0.0)
+	var dx := v.x * 0.22
+	var dy := v.y * 0.16
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(v.x, 0), Vector2(v.x - dx, dy), Vector2(dx, dy)]), PackedColorArray([c, c, t, t]))
+	draw_polygon(PackedVector2Array([Vector2(0, v.y), Vector2(dx, v.y - dy), Vector2(v.x - dx, v.y - dy), Vector2(v.x, v.y)]), PackedColorArray([c, t, t, c]))
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(dx, dy), Vector2(dx, v.y - dy), Vector2(0, v.y)]), PackedColorArray([c, t, t, c]))
+	draw_polygon(PackedVector2Array([Vector2(v.x, 0), Vector2(v.x, v.y), Vector2(v.x - dx, v.y - dy), Vector2(v.x - dx, dy)]), PackedColorArray([c, c, t, t]))
 
 
 func _edge_glow(v: Vector2, c: Color) -> void:
@@ -1234,7 +1304,7 @@ func _bag_rows() -> Array:
 	var inv: Dictionary = main.inv
 	if int(S["tab"]) == 0:
 		if main.rod > 0:
-			rows.append({"icon": "olta", "name": "Usta Olta" if main.rod >= 2 else "Olta", "desc": "Su kenarında Balık tut düğmesine bas", "btn": {"l": "Var", "kind": "on"}})
+			rows.append({"icon": "olta", "name": "Usta Olta" if main.rod >= 2 else "Olta", "desc": "Su kenarında kullan", "btn": {"l": "Kullan", "kind": "equip", "a": {"act": "fishnow"}}})
 		var parts := PackedStringArray()
 		var tot := 0
 		for f in FI.ORDER:

@@ -21,6 +21,7 @@ const DungeonS = preload("res://dungeon.gd")
 const CaveS = preload("res://cave.gd")
 const FishS = preload("res://fishing.gd")
 const FarmS = preload("res://farm.gd")
+const TipsS = preload("res://tips.gd")
 
 static var autostart := false
 
@@ -139,6 +140,8 @@ var pow_t := 0.0
 var last_day := -1
 var fishing
 var farm
+var tips
+var tips_saved = []
 var hp := 10
 var max_hp := 10
 var bonus := 0
@@ -220,6 +223,10 @@ func _ready() -> void:
 		_apply_save(s)
 	else:
 		player.position = WorldS.SPAWN
+	tips = TipsS.new()
+	tips.main = self
+	add_child(tips)
+	tips.setup(tips_saved, has_save and qi > 0)
 	world.play_time = play_time
 	cam.position = player.position
 	cam.reset_smoothing()
@@ -370,20 +377,20 @@ func _build_scene() -> void:
 		var h: Dictionary = world.houses[i]
 		var v = _vprop("house", Vector2(h["X"], h["Y"] + h["Hp"]))
 		v.idx = i
-		_add_light(Vector2(h["X"] + h["Wp"] / 2.0, h["Y"] + h["wt"] + 24.0), 95.0, Color(1, 0.77, 0.43), 0.9, false)
+		_add_light(Vector2(h["X"] + h["Wp"] / 2.0, h["Y"] + h["wt"] + 24.0), 90.0, Color(1, 0.77, 0.43), 0.45, false)
 		lights[lights.size() - 1]["win"] = true
 		for wn in ART.house_wins(i):
-			halos.append({"p": Vector2(h["X"] + wn.x + 12.0, h["Y"] + wn.y + 10.0), "r": 26.0, "c": Color(1, 0.7, 0.35, 0.5)})
+			halos.append({"p": Vector2(h["X"] + wn.x + 12.0, h["Y"] + wn.y + 10.0), "r": 24.0, "c": Color(1, 0.7, 0.35, 0.35)})
 	var ph: Dictionary = world.phouse
 	phouse_node = _vprop("phouse", Vector2(ph["X"], ph["Y"] + ph["Hp"]))
 	phouse_node.idx = house_lv
-	_add_light(Vector2(ph["X"] + 48.0, ph["Y"] + 70.0), 95.0, Color(1, 0.77, 0.43), 0.8, false)
+	_add_light(Vector2(ph["X"] + 48.0, ph["Y"] + 70.0), 90.0, Color(1, 0.77, 0.43), 0.42, false)
 	lights[lights.size() - 1]["win"] = true
 	for p in world.props:
 		_vprop(p["k"], Vector2(p["x"], p["y"]))
 		if p["k"] == "lamp":
-			_add_light(Vector2(p["x"], p["y"] - 46.0), 120.0, Color(1, 0.8, 0.5), 0.95, false)
-			halos.append({"p": Vector2(p["x"], p["y"] - 47.0), "r": 46.0, "c": Color(1, 0.78, 0.45, 0.6)})
+			_add_light(Vector2(p["x"], p["y"] - 46.0), 115.0, Color(1, 0.8, 0.5), 0.5, false)
+			halos.append({"p": Vector2(p["x"], p["y"] - 47.0), "r": 40.0, "c": Color(1, 0.78, 0.45, 0.38)})
 	farm = FarmS.new()
 	farm.main = self
 	add_child(farm)
@@ -400,8 +407,8 @@ func _build_scene() -> void:
 		halos.append({"p": tp, "r": 26.0, "c": Color(1, 0.6, 0.25, 0.6), "fire": true})
 	_vprop("stall", Vector2(112, 52))
 	_vprop("fire", WorldS.FIRE)
-	_add_light(WorldS.FIRE + Vector2(0, -6), 230.0, Color(1, 0.62, 0.3), 1.1, true)
-	halos.append({"p": WorldS.FIRE + Vector2(0, -10), "r": 95.0, "c": Color(1, 0.55, 0.2, 0.55), "fire": true})
+	_add_light(WorldS.FIRE + Vector2(0, -6), 210.0, Color(1, 0.62, 0.3), 0.62, true)
+	halos.append({"p": WorldS.FIRE + Vector2(0, -10), "r": 78.0, "c": Color(1, 0.55, 0.2, 0.34), "fire": true})
 
 	var arda = A.Npc.new()
 	arda.id = "muhtar"
@@ -568,13 +575,18 @@ func _update_lights() -> void:
 	for d in lights:
 		var l: PointLight2D = d["l"]
 		if d["fire"]:
-			l.energy = d["e"] * (0.25 + n) * (1.0 + fl)
+			# gündüz dışarıdaki ateş ışıkları kapalı (görünmez ama telefonu yorar)
+			l.energy = d["e"] * (0.25 + n) * (1.0 + fl) if (in_dungeon or n > 0.08) else 0.0
 		else:
 			l.energy = d["e"] * n
 		l.visible = gfx > 0 and l.energy > 0.01 and (l == player_light or l.position.distance_squared_to(cam.position) < 640000.0)
 		if gfx == 1 and d.get("win", false):
 			l.visible = false
 	player_light.position = player.position + Vector2(0, -10)
+	# köy meydanında zaten ışık çok: oyuncunun ışığı kısılır
+	if not in_dungeon:
+		var fd: float = player.position.distance_to(WorldS.FIRE)
+		player_light.energy *= clampf((fd - 160.0) / 300.0, 0.4, 1.0)
 	player_light.texture_scale = (210.0 if lantern else 125.0) / 64.0
 	player.lantern = lantern
 	for v in village:
@@ -894,6 +906,8 @@ func _process(dt: float) -> void:
 	_update_sun()
 	_update_lights()
 	_update_guide(dt)
+	if tips != null:
+		tips.update(dt, dialog != null or shop != null or map_open or sleep_fx != null or trans != null)
 	explore_t -= dt
 	if explore_t <= 0.0 and not in_dungeon:
 		explore_t = 0.25
@@ -945,7 +959,7 @@ func _game_step(dt: float) -> void:
 	mv = mv.limit_length(1.0)
 	pow_t = maxf(0.0, pow_t - dt)
 	if fishing.active:
-		if mv.length() > 0.5:
+		if mv.length() > 0.25 and fishing.total > 0.35:
 			fishing.cancel("Olta toplandı")
 		else:
 			fishing.update(dt)
@@ -1886,6 +1900,14 @@ func shop_action(a: Dictionary) -> void:
 				_shop_msg("+%d altın" % gc, Color("ffd25e"))
 		"use":
 			use_item(str(a["id"]))
+		"fishnow":
+			close_shop()
+			fishing.probe_t = 0.0
+			var wt: Vector2 = fishing.water_target()
+			if in_dungeon or wt == Vector2.INF:
+				toast("Önce su kenarına git")
+			else:
+				fishing.start(wt)
 		"craft":
 			craft(int(a["i"]))
 		"sell":
@@ -2328,14 +2350,14 @@ func set_gfx(level: int) -> void:
 
 
 func apply_gfx() -> void:
-	get_viewport().msaa_2d = Viewport.MSAA_2X if gfx == 2 else Viewport.MSAA_DISABLED
+	get_viewport().msaa_2d = Viewport.MSAA_DISABLED
 	if shader_mat == null:
 		return
 	shader_mat.set_shader_parameter("quality", gfx)
 	fx.mul = [0.4, 0.7, 1.0][gfx]
 	ground_fx.mul = fx.mul
 	post_rect.visible = gfx == 2
-	vign_rect.visible = gfx == 1
+	vign_rect.visible = false
 	for k in chunks:
 		for p in chunks[k]["props"]:
 			if is_instance_valid(p) and not p.opened:
@@ -2346,7 +2368,8 @@ func apply_gfx() -> void:
 func save_settings() -> void:
 	var f := FileAccess.open(SET_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"gfx": gfx, "vib": vib_on, "fps": show_fps, "guide": guide_on, "mus": music_vol, "sfx": sfx_vol}))
+		f.store_string(JSON.stringify({"gfx": gfx, "vib": vib_on, "fps": show_fps, "guide": guide_on, "mus": music_vol, "sfx": sfx_vol,
+			"tips": tips.save_list() if tips != null else tips_saved}))
 
 
 func _load_settings() -> void:
@@ -2364,6 +2387,7 @@ func _load_settings() -> void:
 	guide_on = bool(d.get("guide", true))
 	music_vol = clampf(float(d.get("mus", 0.7)), 0.0, 1.0)
 	sfx_vol = clampf(float(d.get("sfx", 0.85)), 0.0, 1.0)
+	tips_saved = d.get("tips", [])
 
 
 func set_music_vol(v: float) -> void:

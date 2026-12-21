@@ -12,15 +12,12 @@ void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec3 c = texture(screen_tex, uv).rgb;
 	vec2 px = SCREEN_PIXEL_SIZE;
-	vec3 b = vec3(0.0);
-	for (int i = 0; i < 8; i++) {
-		float a = float(i) * 0.7854 + 0.39;
-		vec2 o = vec2(cos(a), sin(a)) * px;
-		vec3 s1 = texture(screen_tex, uv + o * 7.0).rgb;
-		vec3 s2 = texture(screen_tex, uv + o * 17.0).rgb;
-		b += max(s1 - vec3(0.6), vec3(0.0)) + max(s2 - vec3(0.6), vec3(0.0)) * 0.7;
-	}
-	c += b * (0.05 + night * 0.12);
+	// hafif parlama: 4 örnek (telefonda hızlı)
+	vec3 b = max(texture(screen_tex, uv + vec2(10.0, 6.0) * px).rgb - vec3(0.62), vec3(0.0));
+	b += max(texture(screen_tex, uv + vec2(-10.0, -6.0) * px).rgb - vec3(0.62), vec3(0.0));
+	b += max(texture(screen_tex, uv + vec2(-6.0, 12.0) * px).rgb - vec3(0.62), vec3(0.0));
+	b += max(texture(screen_tex, uv + vec2(6.0, -12.0) * px).rgb - vec3(0.62), vec3(0.0));
+	c += b * (0.16 + night * 0.06);
 	float l = dot(c, vec3(0.299, 0.587, 0.114));
 	c = mix(vec3(l), c, 0.96 - rain * 0.25);
 	c = (c - 0.5) * 0.97 + 0.5;

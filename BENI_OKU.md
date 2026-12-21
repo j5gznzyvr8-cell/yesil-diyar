@@ -1,4 +1,4 @@
-# Yeşil Diyar — Godot 4 (iOS + Android), Aşama 5
+# Yeşil Diyar — Godot 4 (iOS + Android), Aşama 6 (1.0)
 
 Web tabanlı değil: oyun **Godot 4** oyun motoruyla yazıldı ve iPhone'a da Android'e de gerçek (native) uygulama olarak çıkar.
 
@@ -50,6 +50,8 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - *Çanta ve çalışma masası:* Sağ alttaki çanta düğmesi (klavyede B) eşyaları gösterir; yemekler oradan yenir. Evine gidip "Çalışma masası"nı seçince tarifler açılır: Şifa İksiri, Izgara Balık, Sebze Çorbası (hız), Kabak Turtası (2 dk +2 hasar), Usta Olta (yeşil bölge geniş).
 - Balık ve hasat Tolga'ya satılır.
 
+**Simge, açılış ekranı ve öğretici (Aşama 6):** Telefonda yeni uygulama simgesi (Android'de uyarlanabilir simge) ve açılış görseli. Yeni oyunculara ilk dakikalarda sırayla ipucu balonları çıkar (yürü, yeşil düğme, vur, görev, harita, çanta); mağara, boss, gece, olta ve tohum için de birer kez ipucu gelir. Balona dokununca kapanır. Sürüm 1.0. Gizlilik metni `GIZLILIK.md`.
+
 **Grafik kademeleri (duraklatma menüsü ya da açılış ekranı):**
 - Düşük: ışıklar ve sallanma kapalı, daha az ayrıntı; en akıcı
 - Orta (varsayılan): ışıklar, sallanma, bulut gölgeleri, hafif kenar karartma
@@ -68,6 +70,7 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - `chunk.gd`, `terrain.gdshader` arazi · `prop.gd`, `vprop.gd` nesneler ve köy
 - `dungeon.gd` Kadim Mağara (odalar, kapılar, tuzaklar, boss) · `cave.gd` mağara girişi
 - `fishing.gd` balık tutma · `farm.gd` tarla
+- `tips.gd` öğretici ipuçları · `icon*.png`, `splash.png` simge ve açılış görseli
 - `smoke.gd` yalnızca GitHub derlemesinde çalışan otomatik zindan denemesi (telefonda çalışmaz)
 - `sound.gd` ses sistemi, `sfx_*.ogg` / `amb_*.ogg` / `mus_*.ogg` sesler
 - `life.gd` kuşlar, balıklar, böcekler · `map.gd` harita
