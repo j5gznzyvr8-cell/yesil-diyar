@@ -40,6 +40,7 @@ var map_view
 var map_marks
 var tip_rect := Rect2()
 var pause_page := "main"
+var lic_lines := PackedStringArray()
 var ach_page := 0
 var ach_pops: Array = []
 var banner_q: Array = []
@@ -1664,6 +1665,8 @@ func _pause_menu(v: Vector2) -> void:
 			_pause_ach(v)
 		"about":
 			_pause_about(v)
+		"lic":
+			_pause_lic(v)
 		_:
 			_pause_main(v)
 
@@ -1778,22 +1781,50 @@ func _pause_ach(v: Vector2) -> void:
 
 
 func _pause_about(v: Vector2) -> void:
-	var R := _page_begin(v, 560.0)
-	var bx := R.x + 20.0
-	var bw := R.z - 40.0
-	var cy := R.y + 40.0
+	var w := minf(v.x - 32.0, 360.0) - 40.0
+	var lines := _wrap("El çizimi bir açık dünya macerası. Bütün çizimler, müzikler ve sesler bu oyun için koddan üretildi.\n\nGizlilik: Oyun hiçbir kişisel veri toplamaz, internet kullanmaz, reklam içermez. Kayıtların yalnızca telefonunda durur.", w, 12)
+	var R := _page_begin(v, 296.0 + lines.size() * 17.0)
+	var bx: float = R.x + 20.0
+	var bw: float = R.z - 40.0
+	var cy: float = R.y + 40.0
 	_logo(Vector2(v.x / 2.0, cy + 10.0), 0.62)
 	cy += 52.0
 	txt(I18N.t("Sürüm %s" % main.VERSION), Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.7))
 	cy += 22.0
-	var lines := _wrap("El çizimi bir açık dünya macerası. Bütün çizimler, müzikler ve sesler bu oyun için koddan üretildi.\n\nGizlilik: Oyun hiçbir kişisel veri toplamaz, internet kullanmaz, reklam içermez. Kayıtların yalnızca telefonunda durur.\n\nGodot Engine ile yapıldı (MIT lisansı). © 2014-günümüz Godot Engine katkıcıları; © 2007-2014 Juan Linietsky, Ariel Manzur.", bw, 12)
 	for ln in lines:
 		txt(ln, Vector2(bx, cy), 12, Color(1, 1, 1, 0.82), HORIZONTAL_ALIGNMENT_LEFT)
 		cy += 17.0
 	cy += 10.0
 	_big_btn(Rect2(bx, cy, bw, 44), "Gizlilik Politikası", false, main.open_privacy)
 	cy += 54.0
+	_big_btn(Rect2(bx, cy, bw, 44), "Lisanslar", false, _go_page.bind("lic"))
+	cy += 54.0
 	_big_btn(Rect2(bx, cy, bw, 44), "Geri", false, _go_page.bind("main"))
+	draw_set_transform(Vector2.ZERO)
+
+
+## Oyun motorunun lisans metni (MIT lisansı bu yazının uygulamada bulunmasını ister)
+func _pause_lic(v: Vector2) -> void:
+	if lic_lines.is_empty():
+		var w := minf(v.x - 32.0, 360.0) - 40.0
+		var raw: String = Engine.get_license_text()
+		raw = raw.replace("\r", "").strip_edges()
+		for para in raw.split("\n\n"):
+			if not lic_lines.is_empty():
+				lic_lines.append("")
+			lic_lines.append_array(_wrap(para.replace("\n", " "), w, 10))
+	var R := _page_begin(v, 142.0 + lic_lines.size() * 13.0)
+	var bx: float = R.x + 20.0
+	var bw: float = R.z - 40.0
+	var cy: float = R.y + 34.0
+	txt("Lisanslar", Vector2(v.x / 2.0, cy), 20, Color("ffd25e"), HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.8), true)
+	cy += 26.0
+	txt("Godot Engine · MIT", Vector2(bx, cy), 11, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	cy += 18.0
+	for ln in lic_lines:
+		txt(ln, Vector2(bx, cy), 10, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
+		cy += 13.0
+	_big_btn(Rect2(bx, R.y + R.w - 58.0, bw, 42), "Geri", false, _go_page.bind("about"))
 	draw_set_transform(Vector2.ZERO)
 
 

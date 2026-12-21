@@ -211,7 +211,7 @@ var show_fps := false
 var guide_on := true
 var battery := false
 var lang := ""
-const VERSION := "1.1"
+const VERSION := "1.2"
 const PRIVACY_URL := "https://github.com/j5gznzyvr8-cell/yesil-diyar/blob/main/GIZLILIK.md"
 var gfx := 1                      # 0 Düşük, 1 Orta, 2 Yüksek
 var paused := false
@@ -884,7 +884,7 @@ func handle_back() -> void:
 		return
 	if paused:
 		if hud.pause_page != "main":
-			hud.pause_page = "main"
+			hud.pause_page = "about" if hud.pause_page == "lic" else "main"
 		else:
 			set_paused(false)
 		return

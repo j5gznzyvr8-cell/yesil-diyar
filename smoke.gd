@@ -119,7 +119,10 @@ func _run() -> void:
 	Engine.time_scale = 2.0
 	main.max_hp = 60
 	main.start_play()
-	await _until(func(): return false, 30)
+	for g in [2, 1, 0]:
+		main.set_gfx(g)
+		await _until(func(): return false, 20)
+	_say("grafik kademeleri denendi")
 	await _stage5()
 	# mağara girişi
 	main.player.position = main.world.cave + Vector2(0, 40)
@@ -190,6 +193,7 @@ func _run() -> void:
 	await _stage7()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
+	get_tree().quit()
 
 
 ## Uzun ilerleme, başarımlar, menüler, dil, geri tuşu
@@ -229,7 +233,7 @@ func _stage7() -> void:
 	await _until(func(): return false, 30)
 	main._ach_tick()
 	_say("başarım: %d" % main.ach_count())
-	for page in ["main", "settings", "ach", "about"]:
+	for page in ["main", "settings", "ach", "about", "lic"]:
 		main.set_paused(true)
 		main.hud.pause_page = page
 		await _until_paused(4)

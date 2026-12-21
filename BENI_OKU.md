@@ -1,10 +1,10 @@
-# Yeşil Diyar — Godot 4 (iOS + Android), Sürüm 1.1
+# Yeşil Diyar — Godot 4 (iOS + Android), Sürüm 1.2
 
 Web tabanlı değil: oyun **Godot 4** oyun motoruyla yazıldı ve iPhone'a da Android'e de gerçek (native) uygulama olarak çıkar.
 
 ## Bilgisayarda çalıştırma (önizleme)
 
-1. **Godot 4.3** (Standard sürüm) gerekir; https://godotengine.org/download
+1. **Godot 4.7.2** (Standard sürüm) gerekir; https://godotengine.org/download
 2. Godot açılınca **İçe Aktar (Import)** → bu klasördeki `project.godot` → **İçe Aktar ve Düzenle**.
 3. **F5**'e bas. Oyun telefon boyutunda bir pencerede açılır.
    - Fareyle tıklamak dokunmatik gibi çalışır: sol tarafa basılı tutup sürükle = joystick.
@@ -63,7 +63,7 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - *Seçkin düşmanlar:* 6. seviyeden sonra altın parıltılı, 3 kat canlı, 3 kat altın veren düşmanlar çıkar. Düşmanlar oyuncunun seviyesiyle birlikte güçlenir.
 - *Başarımlar:* 25 başarım (Duraklatma → Başarımlar). Her biri açılınca bildirim ve 25 altın.
 - *Pil tasarrufu ve ısınma:* Menüde, haritada, dükkânda ve konuşmada oyun saniyede 30 kareye düşer. Ayarlar'daki Pil Tasarrufu açıkken her zaman 30 kare.
-- *Hakkında:* Sürüm, yapımcı bilgisi, Godot lisansı ve gizlilik politikası düğmesi.
+- *Hakkında:* Sürüm, kısa tanıtım, Gizlilik Politikası ve Lisanslar düğmeleri. Oyun motorunun lisansı yalnızca Lisanslar sayfasında yazar.
 - *Android geri tuşu:* Açık pencereyi kapatır, oyunu duraklatır, açılış ekranında çıkar.
 
 **Grafik kademeleri (duraklatma menüsü ya da açılış ekranı):**
