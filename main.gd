@@ -16,6 +16,11 @@ const BK = preload("res://baker.gd")
 const ART = preload("res://art.gd")
 const LifeS = preload("res://life.gd")
 const MapS = preload("res://map.gd")
+const SoundS = preload("res://sound.gd")
+const DungeonS = preload("res://dungeon.gd")
+const CaveS = preload("res://cave.gd")
+const FishS = preload("res://fishing.gd")
+const FarmS = preload("res://farm.gd")
 
 static var autostart := false
 
@@ -28,6 +33,8 @@ const ETYPES := {
 	"slime": {"hp": 3, "sp": 55.0, "r": 11.0, "atk": 1, "sight": 210.0, "c0": 1, "c1": 3},
 	"shadow": {"hp": 4, "sp": 88.0, "r": 12.0, "atk": 2, "sight": 270.0, "c0": 2, "c1": 5},
 	"golem": {"hp": 9, "sp": 38.0, "r": 16.0, "atk": 2, "sight": 190.0, "c0": 4, "c1": 8},
+	"bat": {"hp": 2, "sp": 100.0, "r": 9.0, "atk": 1, "sight": 280.0, "c0": 1, "c1": 2},
+	"boss": {"hp": 150, "sp": 46.0, "r": 28.0, "atk": 1, "sight": 900.0, "c0": 0, "c1": 0},
 }
 const QUESTS := [
 	{"t": "Kışa Hazırlık", "kind": "wood", "goal": 10,
@@ -44,7 +51,24 @@ const QUESTS := [
 		"d": "Tepelerde taş golemler uyanmış. 3 tanesini yen. Dikkat et, çok sağlamlar!"},
 	{"t": "Ufkun Ötesi", "kind": "far", "goal": 120,
 		"d": "Gerçek bir kâşif ol: köyden en az 120 adım uzağa git, sonra dönüp bana anlat."},
+	{"t": "Kadim Mağara", "kind": "boss", "goal": 1,
+		"d": "Tepelerin eteğinde eski bir mağara var. Derinliklerinde Kadim Muhafız uyuyor; geceleri homurtusu köye kadar geliyor.\nMağaraya gir, taş kapının anahtarını bul ve Muhafız'ı yen. Yanına böğürtlen almayı unutma!"},
+	{"t": "Balıkçı Ruhu", "kind": "fish", "goal": 3,
+		"d": "Biraz dinlenmeyi hak ettin! Tolga'dan bir olta al (Çiftlik sekmesi), su kenarında 3 balık tut.\nŞamandıra batınca hemen Çek!, sonra ibre yeşil bölgeye gelince bir daha Çek!"},
+	{"t": "Bereketli Toprak", "kind": "harvest", "goal": 6,
+		"d": "Evinin yanındaki tarlayı senin için sürdük. Tolga'dan tohum al, ek ve her gün sula; yağmur yağarsa kendiliğinden sulanır.\nBüyüyünce topla ve 6 ürün hasat et."},
 ]
+## Çalışma masası tarifleri ("fish" herhangi bir balık demek)
+const RECIPES := [
+	{"id": "iksir", "n": "Şifa İksiri", "need": {"berry": 3, "gel": 2}, "desc": "Bütün canını doldurur"},
+	{"id": "izgara", "n": "Izgara Balık", "need": {"fish": 1, "wood": 1}, "desc": "2 kalp doldurur"},
+	{"id": "corba", "n": "Sebze Çorbası", "need": {"havuc": 2, "misir": 1}, "desc": "Canı doldurur, 90 sn hız"},
+	{"id": "turta", "n": "Kabak Turtası", "need": {"kabak": 1, "berry": 2}, "desc": "2 dakika boyunca +2 hasar"},
+	{"id": "olta2", "n": "Usta Olta", "need": {"wood": 8, "stone": 4, "gel": 3}, "desc": "Yeşil bölge %30 genişler"},
+]
+const ITEM_NAMES := {"berry": "böğürtlen", "gel": "jöle", "fish": "balık", "wood": "odun", "stone": "taş",
+	"havuc": "havuç", "misir": "mısır", "kabak": "balkabağı", "iksir": "Şifa İksiri", "izgara": "Izgara Balık",
+	"corba": "Sebze Çorbası", "turta": "Kabak Turtası"}
 const UPGRADES := [
 	{"key": "hp", "name": "Dayanıklılık", "desc": "Her seviye +1 kalp", "costs": [40, 80, 140, 220]},
 	{"key": "pow", "name": "Güç", "desc": "Her seviye +1 hasar", "costs": [60, 130, 240]},
@@ -104,7 +128,17 @@ var items: Array = []
 var play_time := DAY * 0.1
 var real_time := 0.0
 var last_dt := 0.016
-var inv := {"coin": 0, "wood": 0, "stone": 0, "berry": 0, "gel": 0}
+var inv := {"coin": 0, "wood": 0, "stone": 0, "berry": 0, "gel": 0,
+	"fish_sazan": 0, "fish_hamsi": 0, "fish_alabalik": 0, "fish_yayin": 0, "fish_altin": 0,
+	"seed_havuc": 0, "seed_misir": 0, "seed_kabak": 0, "havuc": 0, "misir": 0, "kabak": 0,
+	"iksir": 0, "izgara": 0, "corba": 0, "turta": 0}
+var RCL: Array = RECIPES
+var INAMES: Dictionary = ITEM_NAMES
+var rod := 0                     # 0 yok, 1 olta, 2 usta olta
+var pow_t := 0.0
+var last_day := -1
+var fishing
+var farm
 var hp := 10
 var max_hp := 10
 var bonus := 0
@@ -145,8 +179,16 @@ var guide := {}
 var guide_t := 0.0
 var guide_job := {}
 var guide_task := -1
+var in_dungeon := false
+var dungeon = null
+var dg := {"key": false, "door": false, "boss": false, "chest": false}
+var trans = null
+var cave_node
 
 var vib_on := true
+var music_vol := 0.7
+var sfx_vol := 0.85
+var snd
 var show_fps := false
 var guide_on := true
 var gfx := 1                      # 0 Düşük, 1 Orta, 2 Yüksek
@@ -161,6 +203,9 @@ func _ready() -> void:
 	randomize()
 	_load_settings()
 	_build_layers()
+	snd = SoundS.new()
+	snd.main = self
+	add_child(snd)
 	if not BK.tried():
 		await _bake()
 	world = WorldS.new()
@@ -188,6 +233,11 @@ func _ready() -> void:
 	else:
 		state = "title"
 		cam.position_smoothing_enabled = false
+	# GitHub derlemesinde otomatik zindan denemesi (telefonda çalışmaz)
+	if OS.get_environment("CI") == "true":
+		var sm = load("res://smoke.gd").new()
+		sm.main = self
+		add_child(sm)
 
 
 ## Bütün statik çizimleri bir kez dokuya basar
@@ -334,6 +384,20 @@ func _build_scene() -> void:
 		if p["k"] == "lamp":
 			_add_light(Vector2(p["x"], p["y"] - 46.0), 120.0, Color(1, 0.8, 0.5), 0.95, false)
 			halos.append({"p": Vector2(p["x"], p["y"] - 47.0), "r": 46.0, "c": Color(1, 0.78, 0.45, 0.6)})
+	farm = FarmS.new()
+	farm.main = self
+	add_child(farm)
+	farm.setup()
+	fishing = FishS.new()
+	fishing.main = self
+	add_child(fishing)
+	cave_node = CaveS.new()
+	cave_node.position = world.cave
+	ysort.add_child(cave_node)
+	for sx in [-52.0, 52.0]:
+		var tp: Vector2 = world.cave + Vector2(sx, -40.0)
+		_add_light(tp + Vector2(0, 16), 120.0, Color(1, 0.65, 0.35), 0.75, true)
+		halos.append({"p": tp, "r": 26.0, "c": Color(1, 0.6, 0.25, 0.6), "fire": true})
 	_vprop("stall", Vector2(112, 52))
 	_vprop("fire", WorldS.FIRE)
 	_add_light(WorldS.FIRE + Vector2(0, -6), 230.0, Color(1, 0.62, 0.3), 1.1, true)
@@ -434,6 +498,8 @@ func sun_h() -> float:
 
 
 func darkness() -> float:
+	if in_dungeon:
+		return 0.8
 	return clampf(-sun_h() * 1.5 + 0.15, 0.0, 1.0) * 0.8
 
 
@@ -443,6 +509,8 @@ func clock_text() -> String:
 
 
 func ambient() -> Color:
+	if in_dungeon:
+		return Color(0.36, 0.33, 0.44) if gfx > 0 else Color(0.74, 0.72, 0.8)
 	var s := sun_h()
 	var day := Color(1, 1, 1)
 	var gold := Color(1, 0.84, 0.66)
@@ -484,10 +552,11 @@ func _update_sun() -> void:
 	var n := clampf(darkness() / 0.6, 0.0, 1.0)
 	if post_rect.visible:
 		post_mat.set_shader_parameter("night", n)
-		post_mat.set_shader_parameter("warm", clampf(1.0 - absf(s - 0.15) * 4.0, 0.0, 1.0) * (1.0 - rain))
-		post_mat.set_shader_parameter("rays", clampf(1.0 - absf(s - 0.2) * 3.5, 0.0, 1.0) * (1.0 - rain))
+		var outd := 0.0 if in_dungeon else 1.0
+		post_mat.set_shader_parameter("warm", clampf(1.0 - absf(s - 0.15) * 4.0, 0.0, 1.0) * (1.0 - rain) * outd)
+		post_mat.set_shader_parameter("rays", clampf(1.0 - absf(s - 0.2) * 3.5, 0.0, 1.0) * (1.0 - rain) * outd)
 		post_mat.set_shader_parameter("ray_dir", Vector2(-dir.x * 0.8, 0.6).normalized())
-		post_mat.set_shader_parameter("rain", rain)
+		post_mat.set_shader_parameter("rain", rain * outd)
 	if vign_rect.visible:
 		vign_mat.set_shader_parameter("night", n)
 
@@ -518,16 +587,20 @@ func _update_weather(dt: float) -> void:
 		rain_target = 1.0 if randf() < 0.28 else 0.0
 		rain_t = randf_range(60.0, 140.0) if rain_target > 0.0 else randf_range(120.0, 260.0)
 	rain = move_toward(rain, rain_target, dt * 0.08)
+	if rain > 0.5 and farm != null and not in_dungeon:
+		farm.rain_water()
 	wet = move_toward(wet, rain, dt * 0.05)
-	if rain > 0.2 and randf() < dt * rain * 16.0:
+	if rain > 0.2 and not in_dungeon and randf() < dt * rain * 16.0:
 		var p: Vector2 = player.position + Vector2(randf_range(-220, 220), randf_range(-300, 260))
 		ground_fx.ring(p, randf_range(6.0, 10.0), Color(0.85, 0.92, 1.0), 0.45, 1.0)
 
 
 # ============================================================ dünya akışı (arka planda)
-func _update_chunks(all: bool) -> void:
+func _update_chunks(all: bool, at = null) -> void:
 	var vs := get_viewport_rect().size / cam.zoom
 	var cp := cam.get_screen_center_position() if state != "loading" else cam.position
+	if at != null:
+		cp = at
 	var c0 := Vector2i(floori((cp.x - vs.x / 2.0) / RCW), floori((cp.y - vs.y / 2.0) / RCW))
 	var c1 := Vector2i(floori((cp.x + vs.x / 2.0) / RCW), floori((cp.y + vs.y / 2.0) / RCW))
 	# biten işler
@@ -667,7 +740,7 @@ func _key(k: int) -> void:
 		if k == KEY_ENTER or k == KEY_SPACE:
 			start_play()
 		return
-	if sleep_fx != null:
+	if sleep_fx != null or trans != null:
 		return
 	if dialog != null:
 		var opts: Array = dialog["opts"]
@@ -681,7 +754,7 @@ func _key(k: int) -> void:
 	if shop != null:
 		if k == KEY_ESCAPE or k == KEY_E:
 			close_shop()
-		elif k >= KEY_1 and k <= KEY_3:
+		elif k >= KEY_1 and k < KEY_1 + (2 if shop.get("mode", "") == "bag" else 4):
 			shop["tab"] = k - KEY_1
 		return
 	if map_open:
@@ -700,6 +773,12 @@ func _key(k: int) -> void:
 			set_gfx(k - KEY_1)
 		elif k == KEY_ENTER:
 			set_paused(false)
+		return
+	if k == KEY_SPACE and fishing.active:
+		fishing.tap()
+		return
+	if k == KEY_B or k == KEY_I:
+		open_bag(false, 0)
 		return
 	if k == KEY_E:
 		interact()
@@ -740,6 +819,9 @@ func toast(s: String) -> void:
 
 
 func open_map() -> void:
+	if in_dungeon:
+		toast("Mağarada büyük harita açılmaz")
+		return
 	if map == null or not map.ready:
 		toast("Harita hazırlanıyor…")
 		return
@@ -782,9 +864,17 @@ func _process(dt: float) -> void:
 		return
 	fx.update(dt)
 	ground_fx.update(dt)
-	life.update(dt)
+	var dn := day_num()
+	if dn != last_day:
+		if last_day != -1 and farm != null:
+			farm.new_day()
+		last_day = dn
+	if not in_dungeon:
+		life.update(dt)
 	if sleep_fx != null:
 		_update_sleep(dt)
+	elif trans != null:
+		_update_trans(dt)
 	elif dialog == null and shop == null and not map_open:
 		if hit_stop > 0.0:
 			hit_stop -= dt
@@ -798,13 +888,14 @@ func _process(dt: float) -> void:
 		shop["msg_t"] -= dt
 	_update_npcs()
 	_camera()
-	_update_chunks(false)
+	if not in_dungeon:
+		_update_chunks(false)
 	_update_weather(dt)
 	_update_sun()
 	_update_lights()
 	_update_guide(dt)
 	explore_t -= dt
-	if explore_t <= 0.0:
+	if explore_t <= 0.0 and not in_dungeon:
 		explore_t = 0.25
 		map.explore(player.position)
 		if not map_open:
@@ -852,11 +943,22 @@ func _game_step(dt: float) -> void:
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): mv.y -= 1.0
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): mv.y += 1.0
 	mv = mv.limit_length(1.0)
+	pow_t = maxf(0.0, pow_t - dt)
+	if fishing.active:
+		if mv.length() > 0.5:
+			fishing.cancel("Olta toplandı")
+		else:
+			fishing.update(dt)
+		mv = Vector2.ZERO
 	var l := mv.length()
 	p.moving = l > 0.1
 	var tpos := Vector2i(floori(p.position.x / TILE), floori(p.position.y / TILE))
-	var b: int = world.biome(tpos.x, tpos.y)
-	p.sub = world.elev(p.position.x / TILE, p.position.y / TILE) < WorldS.E_SHAL
+	var b := 3
+	if in_dungeon:
+		p.sub = false
+	else:
+		b = world.biome(tpos.x, tpos.y)
+		p.sub = world.elev(p.position.x / TILE, p.position.y / TILE) < WorldS.E_SHAL
 	var sp := 135.0 * (0.55 if p.sub else float(WorldS.BSPEED[b]))
 	sp *= 1.0 + up["spd"] * 0.08 + (0.2 if rest_t > 0.0 else 0.0)
 	if p.moving:
@@ -869,39 +971,51 @@ func _game_step(dt: float) -> void:
 	if st != step_i:
 		step_i = st
 		if p.moving:
-			if p.sub:
+			if in_dungeon:
+				fx.dust(p.position, Color(0.5, 0.48, 0.54, 0.45), 1)
+				snd.step("tas")
+			elif p.sub:
 				ground_fx.ring(p.position + Vector2(0, -3), 14.0, Color.WHITE, 0.6, 1.4)
+				snd.step("su")
 			elif b == 2 or b == 5 or world.is_dirt_tile(tpos.x, tpos.y):
 				fx.dust(p.position, Color(0.82, 0.75, 0.55, 0.7), 2)
+				snd.step("kum")
 			elif b == 8:
 				fx.dust(p.position, Color(0.95, 0.97, 1.0, 0.8), 2)
+				snd.step("kar")
+			else:
+				snd.step("cimen")
 	# bölge bildirimi
 	var in_village: bool = p.position.length() < WorldS.VILLAGE_R * TILE
 	var zone := 100 if in_village else b
-	if zone != last_zone:
-		if last_zone != -1:
-			toast("Köy" if in_village else WorldS.BNAME[b])
-		last_zone = zone
-	if qi < QUESTS.size() and QUESTS[qi]["kind"] == "far":
-		qc = maxf(qc, p.position.length() / TILE)
+	if not in_dungeon:
+		if zone != last_zone:
+			if last_zone != -1:
+				toast("Köy" if in_village else WorldS.BNAME[b])
+			last_zone = zone
+		if qi < QUESTS.size() and QUESTS[qi]["kind"] == "far":
+			qc = maxf(qc, p.position.length() / TILE)
 	# saldırı
 	atk_cd -= dt
 	p.atk = maxf(0.0, p.atk - dt)
 	p.inv_t = maxf(0.0, p.inv_t - dt)
 	p.kx = kb.x
-	if (attack_held or Input.is_physical_key_pressed(KEY_SPACE)) and atk_cd <= 0.0:
+	if (attack_held or Input.is_physical_key_pressed(KEY_SPACE)) and atk_cd <= 0.0 and not fishing.active:
 		_start_attack()
 	if hit_t > 0.0:
 		hit_t -= dt
 		if hit_t <= 0.0:
 			_resolve_attack()
 	# düşmanlar
-	spawn_t -= dt
-	if spawn_t <= 0.0:
-		spawn_t = 1.3
-		_try_spawn()
+	if not in_dungeon:
+		spawn_t -= dt
+		if spawn_t <= 0.0:
+			spawn_t = 1.3
+			_try_spawn()
 	_update_enemies(dt, in_village)
 	_update_items(dt)
+	if in_dungeon and dungeon != null:
+		dungeon.update(dt)
 	# ateş ve bacalar
 	if randf() < dt * 9.0 and p.position.distance_to(WorldS.FIRE) < 500.0:
 		fx.ember(WorldS.FIRE + Vector2(randf_range(-5, 5), -10))
@@ -919,13 +1033,19 @@ func _game_step(dt: float) -> void:
 				bush_regrow.erase(r)
 
 
+func _blocked(x: float, y: float, r: float) -> bool:
+	if in_dungeon and dungeon != null:
+		return dungeon.blocked(x, y, r)
+	return world.blocked(x, y, r)
+
+
 func _move_body(n: Node2D, d: Vector2, r: float) -> void:
 	var steps := maxi(1, ceili(maxf(absf(d.x), absf(d.y)) / 6.0))
 	var s := d / steps
 	for i in steps:
-		if not world.blocked(n.position.x + s.x, n.position.y, r):
+		if not _blocked(n.position.x + s.x, n.position.y, r):
 			n.position.x += s.x
-		if not world.blocked(n.position.x, n.position.y + s.y, r):
+		if not _blocked(n.position.x, n.position.y + s.y, r):
 			n.position.y += s.y
 
 
@@ -978,16 +1098,20 @@ func _update_enemies(dt: float, in_village: bool) -> void:
 	for e in enemies:
 		if e.dying >= 0.0:
 			e.dying += dt
-			if e.dying > 0.4:
+			if e.dying > (2.2 if e.type == "boss" else 0.4):
 				dead.append(e)
 			continue
 		e.spawn = minf(1.0, e.spawn + dt * 2.2)
 		e.t += dt
 		e.flash -= dt
 		e.target = player.position
+		if e.type == "boss":
+			if dungeon != null:
+				dungeon.boss_ai(e, dt)
+			continue
 		var dv: Vector2 = player.position - e.position
 		var d := maxf(dv.length(), 0.001)
-		if d > 1000.0:
+		if d > 1000.0 and not e.dung:
 			dead.append(e)
 			continue
 		if e.type == "shadow" and dark < 0.2:
@@ -1000,6 +1124,8 @@ func _update_enemies(dt: float, in_village: bool) -> void:
 		var dir := Vector2.ZERO
 		if d < e.sight and not in_village:
 			dir = dv / d
+			if e.type == "bat":
+				dir = dir.rotated(sin(e.t * 4.0 + e.wa * 3.0) * 0.85)
 		else:
 			e.wt -= dt
 			if e.wt <= 0.0:
@@ -1019,11 +1145,11 @@ func _update_enemies(dt: float, in_village: bool) -> void:
 					fx.dust(e.position, Color(0.47, 0.78, 0.43, 0.45), 2)
 			e.last_ph = ph
 		var step: Vector2 = (dir * spd + e.vel) * dt
-		if e.type == "shadow":
+		if e.type == "shadow" and not in_dungeon:
 			e.position += step
 		else:
 			_move_body(e, step, e.r * 0.8)
-		e.sub = e.type == "slime" and world.elev(e.position.x / TILE, e.position.y / TILE) < WorldS.E_SHAL
+		e.sub = e.type == "slime" and not in_dungeon and world.elev(e.position.x / TILE, e.position.y / TILE) < WorldS.E_SHAL
 		e.vel *= pow(0.003, dt)
 		var lim: float = (WorldS.VILLAGE_R + 1.0) * TILE
 		if e.position.length() < lim:
@@ -1049,6 +1175,10 @@ func _nearest_enemy(rng: float):
 
 
 func _nearest_harvest(rng: float) -> Dictionary:
+	if in_dungeon:
+		if dungeon == null:
+			return {}
+		return dungeon.nearest_pot(player.position, rng + 6.0)
 	var best := {}
 	var bd := rng
 	var pt := Vector2i(floori(player.position.x / TILE), floori(player.position.y / TILE))
@@ -1070,12 +1200,13 @@ func _weapon() -> Dictionary:
 
 
 func dmg_val() -> int:
-	return int(_weapon()["dmg"]) + bonus + int(up["pow"])
+	return int(_weapon()["dmg"]) + bonus + int(up["pow"]) + (2 if pow_t > 0.0 else 0)
 
 
 func _start_attack() -> void:
 	var wp := _weapon()
 	var p = player
+	snd.play("savur", null, -2.0, 0.1)
 	atk_cd = wp["cd"]
 	p.wp = wp
 	p.atk_dur = 0.32 if wp["type"] == "axe" else (0.22 if wp["type"] == "spear" else 0.25)
@@ -1108,6 +1239,10 @@ func _resolve_attack() -> void:
 			hit = true
 	if weapon_i == 5 and hit:
 		fx.burst(f, Color("ff8a3a"), 8, 120.0)
+	if not hit and in_dungeon:
+		if dungeon != null:
+			dungeon.hit_pots(f, extra)
+		return
 	if not hit:
 		var hv := _nearest_harvest(34.0 + extra)
 		if not hv.is_empty() and hv["p"].distance_to(f) < 36.0 + WorldS.OBJR[hv["o"]] + extra:
@@ -1119,9 +1254,14 @@ func damage_enemy(e, d: int, ang: float) -> void:
 		return
 	e.hp -= d
 	e.flash = 0.14
-	var k := 120.0 if e.type == "golem" else 260.0
+	snd.play("vurus", e.position, 0.0, 0.1)
+	var k := 0.0 if e.type == "boss" else (120.0 if e.type == "golem" else 260.0)
 	e.vel += Vector2(cos(ang), sin(ang)) * k
 	var col := Color("7fe07a") if e.type == "slime" else (Color("b07cff") if e.type == "shadow" else Color("b9bbc0"))
+	if e.type == "bat":
+		col = Color("a58bc4")
+	if e.type == "boss" and e.mode == "sleep" and dungeon != null:
+		dungeon.wake_boss()
 	fx.burst(e.position + Vector2(0, -8), col, 6)
 	fx.sparks(e.position + Vector2(-cos(ang) * e.r * 0.5, -10), 6)
 	fx.text(e.position + Vector2(0, -e.r - 22), "-" + str(d), Color.WHITE, true)
@@ -1134,8 +1274,20 @@ func damage_enemy(e, d: int, ang: float) -> void:
 
 func _kill_enemy(e) -> void:
 	e.dying = 0.0
+	if e.type == "boss":
+		if dungeon != null:
+			dungeon.boss_down(e)
+		return
+	var sn := "olum_golem"
+	match e.type:
+		"slime": sn = "olum_balcik"
+		"shadow": sn = "olum_golge"
+		"bat": sn = "yarasa"
+	snd.play(sn, e.position, 0.0, 0.06)
 	var T: Dictionary = ETYPES[e.type]
 	var col := Color("5ccf57") if e.type == "slime" else (Color("8f52ff") if e.type == "shadow" else Color("9a9ca1"))
+	if e.type == "bat":
+		col = Color("6a4a90")
 	fx.burst(e.position + Vector2(0, -8), col, 20, 150.0)
 	ground_fx.ring(e.position + Vector2(0, -6), 40.0, Color(0.7, 0.47, 1.0) if e.type == "shadow" else Color.WHITE, 0.45, 3.0)
 	hit_stop = 0.08
@@ -1157,7 +1309,10 @@ func hurt_player(d: int, from: Vector2) -> void:
 	if p.inv_t > 0.0 or p.dying > 0.0:
 		return
 	hp -= d
+	if fishing != null and fishing.active:
+		fishing.cancel("Olta elinden kaydı!")
 	p.inv_t = 1.0
+	snd.play("hasar", null, 0.0, 0.06)
 	shake = 8.0
 	hit_stop = 0.06
 	haptic(45)
@@ -1178,9 +1333,12 @@ func _death_dialog() -> void:
 	if lost > 0:
 		txt += "\nCebinden %d altın düştü." % lost
 	var revive := func():
+		if in_dungeon:
+			_exit_dungeon_now()
 		inv["coin"] -= lost
 		hp = max_hp
 		player.position = WorldS.SPAWN
+		_update_chunks(true, WorldS.SPAWN)
 		player.dying = 0.0
 		player.inv_t = 1.5
 		kb = Vector2.ZERO
@@ -1202,6 +1360,7 @@ func _hit_object(t: Vector2i, o: int) -> void:
 		prop.hit()
 	haptic(10)
 	var c := Vector2(t.x * TILE + 16, t.y * TILE + 12)
+	snd.play("kazma" if o == 3 else ("toplama" if o == 7 else "balta"), c, 0.0, 0.1)
 	if o == 3:
 		inv["stone"] += 1
 		fx.text(c + Vector2(0, -16), "+1 Taş", Color("e4e6ea"))
@@ -1237,6 +1396,7 @@ func _hit_object(t: Vector2i, o: int) -> void:
 				rec["props"].erase(prop)
 			var base: Vector2 = prop.position
 			var impact := func():
+				snd.play("agac", base, 0.0, 0.05)
 				fx.dust(base + Vector2(dir * 36, 0), Color(0.78, 0.75, 0.63, 0.8), 8)
 				for i in 8:
 					fx.leaf(base + Vector2(dir * 36 + randf_range(-22, 22), -randf_range(0, 14)), Color("4aa53a") if randf() < 0.5 else Color("7cc45a"))
@@ -1268,7 +1428,7 @@ func _drop(kind: String, pos: Vector2, val: int) -> void:
 
 
 func _update_items(dt: float) -> void:
-	var names := {"coin": "altın", "gel": "Jöle", "stone": "Taş"}
+	var names := {"coin": "altın", "gel": "Jöle", "stone": "Taş", "heart": "kalp"}
 	var mag := 70.0 + float(up["mag"]) * 60.0
 	for it in items.duplicate():
 		it.t += dt
@@ -1280,8 +1440,17 @@ func _update_items(dt: float) -> void:
 			it.position += dv / d * (260.0 + float(up["mag"]) * 80.0) * dt
 		if (it.t > 0.4 and d < 14.0) or it.t > 60.0:
 			if it.t <= 60.0:
-				inv[it.kind] += it.val
-				fx.text(player.position + Vector2(randf_range(-8, 8), -42), "+%d %s" % [it.val, names[it.kind]], Color("ffd34d") if it.kind == "coin" else Color("bff0a8"))
+				if it.kind == "heart":
+					hp = mini(max_hp, hp + 2)
+				else:
+					inv[it.kind] += it.val
+				if it.kind == "coin":
+					snd.coin()
+				elif it.kind == "heart":
+					snd.play("ye", null, -2.0, 0.1)
+				else:
+					snd.play("toplama", null, -4.0, 0.1, 0.05)
+				fx.text(player.position + Vector2(randf_range(-8, 8), -42), "+%d %s" % [it.val, names[it.kind]], Color("ffd34d") if it.kind == "coin" else (Color("ff7b8a") if it.kind == "heart" else Color("bff0a8")))
 				fx.sparks(player.position + Vector2(0, -12), 3, Color("ffe680") if it.kind == "coin" else Color("d9ffd0"))
 				hud.fly(it.kind, to_screen(player.position + Vector2(0, -14)))
 			items.erase(it)
@@ -1289,6 +1458,12 @@ func _update_items(dt: float) -> void:
 
 
 func find_interact():
+	if fishing != null and fishing.active:
+		return {"kind": "fishing", "label": fishing.label()}
+	if in_dungeon:
+		if dungeon == null:
+			return null
+		return dungeon.find_interact(player.position)
 	var best = null
 	var bd := 74.0
 	for n in npcs:
@@ -1301,6 +1476,10 @@ func find_interact():
 	if dd < minf(bd, 46.0):
 		bd = dd
 		best = {"kind": "home", "label": "Evin"}
+	var cd: float = (world.cave + Vector2(0, 16)).distance_to(player.position)
+	if cd < minf(bd, 52.0):
+		bd = cd
+		best = {"kind": "cave", "label": "Gir"}
 	var pt := Vector2i(floori(player.position.x / TILE), floori(player.position.y / TILE))
 	for ty in range(pt.y - 2, pt.y + 3):
 		for tx in range(pt.x - 2, pt.x + 3):
@@ -1312,6 +1491,15 @@ func find_interact():
 			if d < bd:
 				bd = d
 				best = {"kind": "chest" if o == 6 else "bush", "t": Vector2i(tx, ty), "p": c, "label": "Aç" if o == 6 else "Topla"}
+	var fi: int = farm.nearest(player.position, 30.0)
+	if fi >= 0:
+		var fd: float = farm.center(fi).distance_to(player.position)
+		if best == null or fd < bd:
+			best = {"kind": "plot", "i": fi, "label": farm.label(fi)}
+	if best == null and rod > 0 and state == "play":
+		var wt: Vector2 = fishing.water_target()
+		if wt != Vector2.INF:
+			best = {"kind": "fish", "p": wt, "label": "Balık tut"}
 	return best
 
 
@@ -1332,6 +1520,29 @@ func interact() -> void:
 	if it["kind"] == "home":
 		_talk_home()
 		return
+	if it["kind"] == "cave":
+		_ask_cave()
+		return
+	if it["kind"] == "fishing":
+		fishing.tap()
+		return
+	if it["kind"] == "fish":
+		fishing.start(it["p"])
+		return
+	if it["kind"] == "plot":
+		_plot_action(int(it["i"]))
+		return
+	if it["kind"] == "dg_exit":
+		leave_dungeon()
+		return
+	if it["kind"] == "dg_chest":
+		if dungeon != null:
+			dungeon.open_chest(str(it["id"]))
+		return
+	if it["kind"] == "dg_door":
+		if dungeon != null:
+			dungeon.try_door()
+		return
 	var t: Vector2i = it["t"]
 	var c: Vector2 = it["p"]
 	var prop = prop_at.get(t)
@@ -1342,6 +1553,7 @@ func interact() -> void:
 		fx.text(c + Vector2(0, -30), "+%d Böğürtlen" % n, Color("ff6b81"))
 		fx.burst(c, Color("d8304a"), 6)
 		hud.fly("berry", to_screen(c + Vector2(0, -14)))
+		snd.play("toplama", null, 0.0, 0.1)
 		haptic(10)
 		if prop != null and is_instance_valid(prop):
 			prop.set_berries(false)
@@ -1354,6 +1566,7 @@ func interact() -> void:
 			if rec != null:
 				rec["props"].erase(prop)
 			prop.open_chest()
+		snd.play("sandik")
 		if qi < QUESTS.size() and QUESTS[qi]["kind"] == "chest":
 			qc += 1.0
 		if guide.has("t") and guide["t"] == t:
@@ -1385,6 +1598,7 @@ func eat() -> void:
 		fx.text(player.position + Vector2(0, -40), "Canın dolu", Color(0.87, 0.87, 0.87))
 		return
 	inv["berry"] -= 1
+	snd.play("ye", null, 0.0, 0.1)
 	hp = mini(max_hp, hp + 2)
 	fx.text(player.position + Vector2(0, -40), "+1 kalp", Color("ff7b8a"))
 	fx.burst(player.position + Vector2(0, -14), Color("ff7b8a"), 8)
@@ -1399,6 +1613,7 @@ func q_cur() -> int:
 	match QUESTS[qi]["kind"]:
 		"wood": return int(inv["wood"])
 		"stone": return int(inv["stone"])
+		"boss": return 1 if dg["boss"] else 0
 	return int(qc)
 
 
@@ -1429,6 +1644,18 @@ func _reward(i: int) -> String:
 			max_hp += 2
 			hp = max_hp
 			return "+1 güç, +1 kalp"
+		6:
+			inv["coin"] += 100
+			max_hp += 2
+			hp = max_hp
+			return "100 altın, +1 kalp"
+		7:
+			inv["coin"] += 150
+			return "150 altın"
+		8:
+			inv["coin"] += 60
+			inv["seed_kabak"] += 3
+			return "60 altın, 3 balkabağı tohumu"
 	inv["coin"] += 100
 	max_hp += 2
 	hp = max_hp
@@ -1457,6 +1684,7 @@ func _talk_arda() -> void:
 		ground_fx.ring(player.position + Vector2(0, -10), 60.0, Color(1, 0.86, 0.35), 0.7, 3.0)
 		haptic(60)
 		hud.show_banner("GÖREV TAMAMLANDI", q["t"])
+		snd.play("gorev", null, 0.0, 0.0)
 		save_game()
 		open_dialog(n, "Harika iş! \"%s\" görevini tamamladın.\n\nÖdülün: %s" % [q["t"], r], [{"l": "Sıradaki görev" if qi < QUESTS.size() else "Harika!", "f": _talk_arda}], pal)
 	else:
@@ -1484,7 +1712,15 @@ func _update_guide(dt: float) -> void:
 			guide = {}
 			guide_t = 0.0
 	guide_t -= dt
-	if not guide_on or qi >= QUESTS.size():
+	if not guide_on:
+		guide = {}
+		return
+	if in_dungeon:
+		if guide_t <= 0.0:
+			guide_t = 0.3
+			guide = dungeon.objective() if dungeon != null else {}
+		return
+	if qi >= QUESTS.size():
 		guide = {}
 		return
 	if guide_t > 0.0:
@@ -1518,6 +1754,15 @@ func _update_guide(dt: float) -> void:
 				guide = {"hint": "Köy dışında karanlıkta dolaş" if darkness() > 0.35 else "Gece olunca ortaya çıkarlar"}
 			else:
 				guide = {"hint": "Köyden dışarı çık" if player.position.length() < 14.0 * TILE else "Çayırlarda dolaş"}
+		"boss":
+			guide = {"p": world.cave + Vector2(0, 12), "h": 88.0, "hint": ""}
+		"fish":
+			if rod <= 0:
+				guide = {"p": npcs[1].position, "h": 62.0, "hint": ""}
+			else:
+				_search([], 60, 0.0, "Su kenarına git", 1)
+		"harvest":
+			guide = {"p": (farm.center(2) + farm.center(3)) / 2.0, "h": 10.0, "hint": ""}
 		"far":
 			var pp: Vector2 = player.position
 			var a: float = pp.angle() if pp.length() > 3.0 * TILE else float(player.dir)
@@ -1556,9 +1801,11 @@ func _shop_msg(t: String, c: Color) -> void:
 func _pay(cost: int) -> bool:
 	if inv["coin"] < cost:
 		_shop_msg("Yeterli altının yok", Color("ff7b8a"))
+		snd.play("tik", null, 0.0, 0.0)
 		haptic(30)
 		return false
 	inv["coin"] -= cost
+	snd.play("satin", null, 0.0, 0.03)
 	haptic(20)
 	fx.sparks(player.position + Vector2(0, -14), 12, Color("ffe680"))
 	ground_fx.ring(player.position + Vector2(0, -8), 40.0, Color(1, 0.86, 0.35), 0.6, 3.0)
@@ -1608,6 +1855,39 @@ func shop_action(a: Dictionary) -> void:
 			if _pay(80):
 				lantern = true
 				_shop_msg("Fener alındı!", Color("6ff08a"))
+		"rod":
+			if rod == 0 and _pay(40):
+				rod = 1
+				_shop_msg("Olta alındı! Su kenarına git", Color("6ff08a"))
+		"seed":
+			var sid: String = a["id"]
+			if _pay(int(a["cost"])):
+				inv["seed_" + sid] += int(a["n"])
+				_shop_msg("%d %s tohumu alındı" % [int(a["n"]), str(FarmS.CROPS[sid]["n"])], Color("6ff08a"))
+		"sellfish":
+			var gf := 0
+			for f in FishS.ORDER:
+				var fk: String = "fish_" + str(f)
+				gf += int(inv[fk]) * int(FishS.FISH[f]["price"])
+				inv[fk] = 0
+			if gf > 0:
+				inv["coin"] += gf
+				snd.play("satin", null, 0.0, 0.03)
+				_shop_msg("+%d altın" % gf, Color("ffd25e"))
+		"sellcrop":
+			var gc := 0
+			for c in FarmS.CORDER:
+				var ck: String = c
+				gc += int(inv[ck]) * int(FarmS.CROPS[ck]["price"])
+				inv[ck] = 0
+			if gc > 0:
+				inv["coin"] += gc
+				snd.play("satin", null, 0.0, 0.03)
+				_shop_msg("+%d altın" % gc, Color("ffd25e"))
+		"use":
+			use_item(str(a["id"]))
+		"craft":
+			craft(int(a["i"]))
 		"sell":
 			if inv["gel"] <= 0:
 				_shop_msg("Satacak jölen yok", Color("ffd25e"))
@@ -1637,6 +1917,7 @@ func _talk_home() -> void:
 		var nx: Dictionary = HOUSE_LV[house_lv + 1]
 		var can: bool = inv["wood"] >= nx["wood"] and inv["stone"] >= nx["stone"] and inv["coin"] >= nx["coin"]
 		opts.append({"l": "%s yap (%d odun, %d taş, %d altın)" % [nx["name"], nx["wood"], nx["stone"], nx["coin"]], "disabled": not can, "f": upgrade_house})
+	opts.append({"l": "Çalışma masası (yemek, iksir, olta)", "f": open_bag.bind(true, 1)})
 	opts.append({"l": "Kapat"})
 	open_dialog("Evin · " + str(L["name"]), text, opts)
 
@@ -1661,11 +1942,13 @@ func upgrade_house() -> void:
 	shake = 7.0
 	haptic(80)
 	hud.show_banner("EVİN GELİŞTİ", str(nx["name"]))
+	snd.play("ev", null, 0.0, 0.0)
 	save_game()
 
 
 func start_sleep() -> void:
 	sleep_fx = {"t": 0.0, "done": false, "gains": []}
+	snd.play("uyku", null, 0.0, 0.0)
 	_release_input()
 	haptic(10)
 
@@ -1716,9 +1999,11 @@ func save_game() -> void:
 	for k in world.removed:
 		rem.append([k.x, k.y, world.removed[k]])
 	var fogz := Marshalls.raw_to_base64(map.fog_data().compress(FileAccess.COMPRESSION_DEFLATE))
+	var sp: Vector2 = world.cave + Vector2(0, 40) if in_dungeon else player.position
 	var d := {"v": 2, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
 		"weapon": weapon_i, "owned": owned, "up": up, "lantern": lantern, "house": house_lv, "rest": rest_t,
-		"qi": qi, "qc": qc, "x": player.position.x, "y": player.position.y, "removed": rem, "fog": fogz, "fogN": MapS.N}
+		"rod": rod, "farm": farm.save_data(),
+		"qi": qi, "qc": qc, "x": sp.x, "y": sp.y, "removed": rem, "fog": fogz, "fogN": MapS.N, "dg": dg}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(d))
@@ -1766,6 +2051,10 @@ func _apply_save(d: Dictionary) -> void:
 	for k in up:
 		up[k] = int(su.get(k, 0))
 	lantern = bool(d.get("lantern", false))
+	rod = clampi(int(d.get("rod", 0)), 0, 2)
+	var sf = d.get("farm", [])
+	if typeof(sf) == TYPE_ARRAY:
+		farm.load_data(sf)
 	house_lv = clampi(int(d.get("house", 1)), 1, 3)
 	phouse_node.set_level(house_lv)
 	rest_t = float(d.get("rest", 0.0))
@@ -1775,6 +2064,10 @@ func _apply_save(d: Dictionary) -> void:
 	player.position = Vector2(float(d.get("x", 16.0)), float(d.get("y", 120.0)))
 	for r in d.get("removed", []):
 		world.removed[Vector2i(int(r[0]), int(r[1]))] = float(r[2])
+	var sdg = d.get("dg", {})
+	if typeof(sdg) == TYPE_DICTIONARY:
+		for k in dg:
+			dg[k] = bool(sdg.get(k, false))
 	world.play_time = play_time
 
 
@@ -1786,9 +2079,240 @@ func _notification(what: int) -> void:
 				set_paused(true)
 
 
+# ============================================================ balık, tarla, çanta, üretim
+func on_fish_caught(_f: String) -> void:
+	if qi < QUESTS.size() and QUESTS[qi]["kind"] == "fish":
+		qc += 1.0
+	save_game()
+
+
+func _plot_action(i: int) -> void:
+	match farm.label(i):
+		"Ek":
+			var have_s: Array = []
+			for c in FarmS.CORDER:
+				if int(inv["seed_" + str(c)]) > 0:
+					have_s.append(str(c))
+			if have_s.is_empty():
+				toast("Tohumun yok · Tolga'dan al")
+				return
+			if have_s.size() == 1:
+				farm.plant(i, have_s[0])
+				return
+			var opts: Array = []
+			for c in have_s:
+				var cc: String = c
+				opts.append({"l": "%s (%d tohum, %d günde)" % [str(FarmS.CROPS[cc]["n"]), int(inv["seed_" + cc]), int(FarmS.CROPS[cc]["days"])], "f": Callable(farm, "plant").bind(i, cc)})
+			opts.append({"l": "Vazgeç"})
+			open_dialog("Ne ekelim?", "Bir tohum seç. Her gün sularsan bir gün büyür; yağmur da sular.", opts)
+		"Sula":
+			farm.water(i)
+		"Topla":
+			var n: int = farm.harvest(i)
+			if qi < QUESTS.size() and QUESTS[qi]["kind"] == "harvest":
+				qc += float(n)
+			save_game()
+		_:
+			toast("Sulandı · yarın büyüyecek")
+
+
+func open_bag(home: bool, tab: int) -> void:
+	if dialog != null or shop != null or state != "play" or trans != null or sleep_fx != null:
+		return
+	shop = {"mode": "bag", "tab": tab, "home": home, "t0": real_time, "msg": "", "msg_t": 0.0, "msg_c": Color("6ff08a")}
+	_release_input()
+	haptic(8)
+
+
+## Elde kaç tane var ("fish" bütün balıklar)
+func have(k: String) -> int:
+	if k == "fish":
+		var n := 0
+		for f in FishS.ORDER:
+			n += int(inv["fish_" + str(f)])
+		return n
+	return int(inv.get(k, 0))
+
+
+func can_craft(i: int) -> bool:
+	var R: Dictionary = RECIPES[i]
+	var nd: Dictionary = R["need"]
+	for k in nd:
+		if have(str(k)) < int(nd[k]):
+			return false
+	return true
+
+
+func craft(i: int) -> void:
+	var R: Dictionary = RECIPES[i]
+	var id: String = R["id"]
+	if not shop.get("home", false):
+		_shop_msg("Üretim evindeki masada yapılır", Color("ffd25e"))
+		return
+	if id == "olta2" and rod < 1:
+		_shop_msg("Önce Tolga'dan olta al", Color("ffd25e"))
+		return
+	if id == "olta2" and rod >= 2:
+		return
+	if not can_craft(i):
+		_shop_msg("Malzeme eksik", Color("ff7b8a"))
+		snd.play("tik", null, 0.0, 0.0)
+		haptic(30)
+		return
+	var nd: Dictionary = R["need"]
+	for k in nd:
+		var key: String = k
+		var n: int = nd[k]
+		if key == "fish":
+			for f in FishS.ORDER:
+				var fk: String = "fish_" + str(f)
+				var take: int = mini(n, int(inv[fk]))
+				inv[fk] -= take
+				n -= take
+				if n <= 0:
+					break
+		else:
+			inv[key] -= n
+	if id == "olta2":
+		rod = 2
+	else:
+		inv[id] += 1
+	snd.play("uretim", null, 0.0, 0.05)
+	haptic(25)
+	_shop_msg("%s yapıldı!" % str(R["n"]), Color("6ff08a"))
+	save_game()
+
+
+func use_item(id: String) -> void:
+	if int(inv.get(id, 0)) <= 0:
+		return
+	if (id == "iksir" or id == "izgara") and hp >= max_hp:
+		_shop_msg("Canın zaten dolu", Color("ffd25e"))
+		return
+	match id:
+		"iksir":
+			hp = max_hp
+		"izgara":
+			hp = mini(max_hp, hp + 4)
+		"corba":
+			hp = max_hp
+			rest_t = maxf(rest_t, 90.0)
+		"turta":
+			pow_t = 120.0
+	inv[id] -= 1
+	snd.play("ye", null, 0.0, 0.1)
+	haptic(12)
+	fx.burst(player.position + Vector2(0, -14), Color("ff7b8a") if id != "turta" else Color("ffb347"), 10)
+	var msg := "Afiyet olsun!"
+	if id == "turta":
+		msg = "+2 hasar, 2 dakika"
+	elif id == "corba":
+		msg = "Can doldu, hız arttı"
+	_shop_msg(msg, Color("6ff08a"))
+
+
+# ============================================================ Kadim Mağara (zindan)
+func _ask_cave() -> void:
+	var txt := "Kayaların arasından soğuk bir rüzgâr esiyor. Derinlerden ağır bir homurtu geliyor…\n\nİçeride kapıları kilitlenen odalar ve diken tuzakları var. Canın azalırsa böğürtlen ye."
+	if dg["boss"]:
+		txt = "Kadim Muhafız artık yok. Ama mağaranın odaları yine yaratıklarla dolmuş olabilir."
+	open_dialog("Kadim Mağara", txt, [{"l": "Gir", "f": enter_dungeon}, {"l": "Vazgeç"}])
+
+
+## Karararak geçiş: ekran kararınca f çağrılır
+func start_trans(f: Callable) -> void:
+	trans = {"t": 0.0, "f": f, "done": false}
+	_release_input()
+
+
+func _update_trans(dt: float) -> void:
+	trans["t"] += dt
+	if not trans["done"] and trans["t"] >= 0.42:
+		trans["done"] = true
+		var f: Callable = trans["f"]
+		f.call()
+	if trans["t"] >= 1.05:
+		trans = null
+
+
+func enter_dungeon() -> void:
+	if in_dungeon or trans != null:
+		return
+	snd.play("portal", null, -5.0, 0.0)
+	start_trans(_do_enter)
+
+
+func _do_enter() -> void:
+	_clear_actors()
+	in_dungeon = true
+	terrain_layer.visible = false
+	life.visible = false
+	life.birds.clear()
+	life.flies.clear()
+	life.leaves.clear()
+	life.fish.clear()
+	dungeon = DungeonS.new()
+	dungeon.main = self
+	dungeon.build()
+	add_child(dungeon)
+	player.position = dungeon.start_pos()
+	player.dir = -PI / 2.0
+	_snap_cam()
+	toast("Kadim Mağara")
+	save_game()
+
+
+func leave_dungeon() -> void:
+	if not in_dungeon or trans != null:
+		return
+	snd.play("portal", null, -3.0, 0.0)
+	start_trans(_do_leave)
+
+
+func _do_leave() -> void:
+	_exit_dungeon_now()
+	player.position = world.cave + Vector2(0, 40)
+	player.dir = PI / 2.0
+	_snap_cam()
+	_update_chunks(true, player.position)
+	save_game()
+
+
+func _exit_dungeon_now() -> void:
+	_clear_actors()
+	if dungeon != null:
+		dungeon.teardown()
+		dungeon = null
+	in_dungeon = false
+	terrain_layer.visible = true
+	life.visible = true
+	shake = 0.0
+	last_zone = -1
+	guide = {}
+	guide_t = 0.0
+
+
+func _clear_actors() -> void:
+	if fishing != null:
+		fishing.cancel("")
+	for e in enemies:
+		e.queue_free()
+	enemies.clear()
+	for it in items:
+		it.queue_free()
+	items.clear()
+	kb = Vector2.ZERO
+	hit_t = 0.0
+
+
+func _snap_cam() -> void:
+	cam.position = player.position + Vector2(0, -10)
+	cam.reset_smoothing()
+
+
 # ============================================================ duraklatma ve ayarlar
 func set_paused(v: bool) -> void:
-	if v and (dialog != null or shop != null or map_open or sleep_fx != null or player.dying > 0.0 or state != "play"):
+	if v and (dialog != null or shop != null or map_open or sleep_fx != null or trans != null or player.dying > 0.0 or state != "play"):
 		return
 	paused = v
 	if v:
@@ -1822,7 +2346,7 @@ func apply_gfx() -> void:
 func save_settings() -> void:
 	var f := FileAccess.open(SET_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"gfx": gfx, "vib": vib_on, "fps": show_fps, "guide": guide_on}))
+		f.store_string(JSON.stringify({"gfx": gfx, "vib": vib_on, "fps": show_fps, "guide": guide_on, "mus": music_vol, "sfx": sfx_vol}))
 
 
 func _load_settings() -> void:
@@ -1838,6 +2362,21 @@ func _load_settings() -> void:
 	vib_on = bool(d.get("vib", true))
 	show_fps = bool(d.get("fps", false))
 	guide_on = bool(d.get("guide", true))
+	music_vol = clampf(float(d.get("mus", 0.7)), 0.0, 1.0)
+	sfx_vol = clampf(float(d.get("sfx", 0.85)), 0.0, 1.0)
+
+
+func set_music_vol(v: float) -> void:
+	music_vol = clampf(v, 0.0, 1.0)
+	snd.apply_volumes()
+	save_settings()
+
+
+func set_sfx_vol(v: float) -> void:
+	sfx_vol = clampf(v, 0.0, 1.0)
+	snd.apply_volumes()
+	snd.ui()
+	save_settings()
 
 
 # ============================================================ yağmur (ekran katmanı)
@@ -1849,7 +2388,7 @@ class Rain:
 		visible = false
 
 	func _process(_dt: float) -> void:
-		visible = main.rain > 0.02 and main.state != "loading" and main.fx != null
+		visible = main.rain > 0.02 and main.state != "loading" and main.fx != null and not main.in_dungeon
 		if visible:
 			queue_redraw()
 

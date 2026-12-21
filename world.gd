@@ -33,6 +33,9 @@ var obj_hp := {}
 var play_time := 0.0
 var player_pos := Vector2.ZERO
 var ring: Array = []
+## Kadim Mağara girişi: cave (piksel, ağzın alt ortası), cave_t (karo, düzleştirme merkezi)
+var cave := Vector2(16, -2400)
+var cave_t := Vector2(1e9, 1e9)
 
 var houses: Array = [
 	{"x": -7, "y": -6, "w": 4, "h": 3, "wall": Color("f3e5c8"), "roof": Color("c4513f")},
@@ -82,6 +85,8 @@ func setup(s: int) -> void:
 	_cfg(n_d, s + 101, 1.0 / 11.0, 3)
 	_cfg(n_m, s + 202, 1.0 / 34.0, 4)
 	_cfg(n_v, 13, 1.0 / 18.0, 1)
+	cave_t = Vector2(1e9, 1e9)
+	_find_cave()
 	chunks.clear()
 	removed.clear()
 	picked.clear()
@@ -103,6 +108,64 @@ func hash3(x: int, y: int, s: int) -> float:
 	return float(v) / 4294967296.0
 
 
+## Mağara yeri: köyden 55–100 karo uzakta, yürünerek varılabilen, tepelerin eteğinde bir düzlük.
+## Tohuma bağlıdır; her dünyada aynı tohum aynı yeri verir.
+func _find_cave() -> void:
+	# köyden kaba (3 karoluk) adımlarla yürünebilir alan taraması
+	var S := 3
+	var R := 36
+	var reach := {}
+	var q: Array = [Vector2i(0, 0)]
+	reach[Vector2i(0, 0)] = true
+	while not q.is_empty():
+		var c: Vector2i = q.pop_back()
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if absi(n.x) > R or absi(n.y) > R or reach.has(n):
+				continue
+			var e := elev(n.x * S + 0.5, n.y * S + 0.5)
+			if e < E_DEEP + 0.01 or e > E_MOUNT - 0.01:
+				continue
+			reach[n] = true
+			q.append(n)
+	var best := Vector2.INF
+	var best_s := -1
+	var tried := 0
+	for i in 600:
+		var a := hash3(i, 0, 900) * TAU
+		var rad := 55.0 + hash3(i, 1, 901) * 45.0
+		var tx := roundi(cos(a) * rad)
+		var ty := roundi(sin(a) * rad)
+		if not reach.has(Vector2i(roundi(tx / float(S)), roundi(ty / float(S)))):
+			continue
+		var ok := true
+		for dy in range(-2, 5):
+			for dx in range(-3, 4):
+				var e := elev(tx + dx + 0.5, ty + dy + 0.5)
+				if e < E_SAND + 0.02 or e > E_MOUNT - 0.03:
+					ok = false
+					break
+			if not ok:
+				break
+		if not ok:
+			continue
+		var sc := 0
+		for dy in range(-8, 1, 2):
+			for dx in range(-8, 9, 2):
+				if elev(tx + dx + 0.5, ty + dy + 0.5) > E_HILL:
+					sc += 1
+		if sc > best_s:
+			best_s = sc
+			best = Vector2(tx, ty)
+		tried += 1
+		if tried >= 40 or best_s >= 12:
+			break
+	if best == Vector2.INF:
+		best = Vector2(0, -75)
+	cave_t = best + Vector2(0.5, 0.5)
+	cave = Vector2(best.x * TILE + 16.0, best.y * TILE + 16.0)
+
+
 ## Yükseklik (karo biriminde koordinat)
 func elev(x: float, y: float) -> float:
 	var e := 0.52 + n_e.get_noise_2d(x, y) * 0.75 + n_d.get_noise_2d(x, y) * 0.09
@@ -116,6 +179,13 @@ func elev(x: float, y: float) -> float:
 	if d < 28.0:
 		var w := clampf((28.0 - d) / 15.0, 0.0, 1.0)
 		e = e * (1.0 - w) + 0.55 * w
+	var dcx := x - cave_t.x
+	var dcy := y - cave_t.y
+	if absf(dcx) < 7.0 and absf(dcy) < 7.0:
+		var dc := sqrt(dcx * dcx + dcy * dcy)
+		if dc < 6.5:
+			var wc := clampf((6.5 - dc) / 3.0, 0.0, 1.0)
+			e = e * (1.0 - wc) + clampf(e, 0.5, 0.64) * wc
 	return e
 
 
@@ -219,6 +289,8 @@ func classify(tx: int, ty: int, e: float, m: float) -> int:
 			ob = 6
 	elif d > 9.0 and r < 0.1 and absf(x) > 2.0:
 		ob = 5
+	if ob != 0 and absf(x - cave_t.x) < 5.5 and y - cave_t.y > -5.0 and y - cave_t.y < 4.5:
+		ob = 0
 	return bi | (ob << 8)
 
 
@@ -354,6 +426,10 @@ func blocked(x: float, y: float, r: float) -> bool:
 				var qq: float = OBJR[o] + r
 				if (x - ox) * (x - ox) + (y - oy) * (y - oy) < qq * qq:
 					return true
+	var cdx := (x - cave.x) / (88.0 + r)
+	var cdy := (y - cave.y + 28.0) / (30.0 + r)
+	if cdx * cdx + cdy * cdy < 1.0:
+		return true
 	if absf(x) < 420.0 and absf(y) < 420.0:
 		for h in houses:
 			var cx := clampf(x, h["X"], h["X"] + h["Wp"])

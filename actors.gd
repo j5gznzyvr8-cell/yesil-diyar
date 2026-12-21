@@ -122,14 +122,28 @@ class Enemy:
 	var coin_mul := 1.0
 	var last_ph := 0.0
 	var target := Vector2.ZERO
+	# zindan ve boss
+	var dung := false
+	var room := -1
+	var mode := ""
+	var mt := 0.0
+	var phase := 1
+	var arm := 0.0
+	var wave_n := 0
 
 	func _process(_dt: float) -> void:
 		if dying >= 0.0:
-			var p := clampf(dying / 0.4, 0.0, 1.0)
-			scale = Vector2(1.0 + p * 0.7, maxf(0.05, 1.0 - p * 0.85))
-			modulate.a = 1.0 - p
+			if type == "boss":
+				var q := clampf(dying / 2.2, 0.0, 1.0)
+				position.x += sin(dying * 60.0) * 1.2
+				scale = Vector2(1.0 + q * 0.15, maxf(0.05, 1.0 - q * q * 0.6))
+				modulate.a = 1.0 - maxf(0.0, (q - 0.65) / 0.35)
+			else:
+				var p := clampf(dying / 0.4, 0.0, 1.0)
+				scale = Vector2(1.0 + p * 0.7, maxf(0.05, 1.0 - p * 0.85))
+				modulate.a = 1.0 - p
 		elif spawn < 1.0:
-			if type == "shadow":
+			if type == "shadow" or type == "bat":
 				modulate.a = spawn
 			elif type == "golem":
 				scale = Vector2(1, clampf(spawn * 1.2, 0.05, 1.0))
@@ -174,6 +188,10 @@ class Enemy:
 			if sub:
 				DU.fe(self, 0, -2, r + 3, (r + 3) * 0.35, Color(0.27, 0.66, 0.8, 0.8))
 				draw_polyline(DU.ell(0, -3, r + 3, (r + 3) * 0.35), Color(1, 1, 1, 0.5), 1.2, true)
+		elif type == "bat":
+			_draw_bat(fl)
+		elif type == "boss":
+			_draw_boss(fl)
 		elif type == "shadow":
 			var y := -14.0 + sin(t * 3.0) * 3.0
 			var pts := PackedVector2Array()
@@ -210,11 +228,70 @@ class Enemy:
 			DU.fc(self, 0, -15, 7, Color(0.37, 0.95, 1.0, 0.15))
 			DU.frr(self, -6, -37, 4, 3, 1, Color("5ff2ff"))
 			DU.frr(self, 2, -37, 4, 3, 1, Color("5ff2ff"))
-		if hp < max_hp and dying < 0.0:
+		if hp < max_hp and dying < 0.0 and type != "boss":
 			var w := r * 2.0 + 8.0
-			var yy := -52.0 if type == "golem" else (-36.0 if type == "shadow" else -(r * 2.0 + 12.0))
+			var yy := -52.0 if type == "golem" else (-36.0 if type == "shadow" else (-42.0 if type == "bat" else -(r * 2.0 + 12.0)))
 			DU.frr(self, -w / 2.0 - 1.5, yy - 1.5, w + 3.0, 7, 3.5, DU.OUT)
 			DU.frr(self, -w / 2.0, yy, maxf(2.0, w * hp / max_hp), 4, 2, Color("ff5b6b"))
+
+
+	func _draw_bat(fl: bool) -> void:
+		var y := -22.0 + sin(t * 6.0) * 3.0
+		DU.fe(self, 0, 1, 7, 2.5, Color(0.02, 0.03, 0.06, 0.28))
+		var f := sin(t * 22.0)
+		var wy := f * 7.0
+		var col := Color.WHITE if fl else Color("4a3560")
+		var oc := Color("120a1c")
+		for s in [-1.0, 1.0]:
+			var sx: float = s
+			var w := PackedVector2Array([Vector2(sx * 3, y - 2), Vector2(sx * 11, y - 8 - wy), Vector2(sx * 19, y - 4 - wy * 1.2),
+				Vector2(sx * 16, y + 1 - wy * 0.6), Vector2(sx * 12, y - 1 - wy * 0.4), Vector2(sx * 8, y + 3), Vector2(sx * 3, y + 3)])
+			var q := w.duplicate()
+			q.append(w[0])
+			draw_polyline(q, oc, 2.0, true)
+			draw_colored_polygon(w, col if fl else Color("35264a"))
+			draw_line(Vector2(sx * 4, y), Vector2(sx * 11, y - 7 - wy), Color(1, 1, 1, 0.12), 1.0, true)
+		DU.shapes(self, [["e", 0, y, 5.5, 6.5, 0.0, col]], 2.0, oc)
+		DU.fp(self, [-4.5, y - 4, -3.5, y - 10, -1.5, y - 5], col)
+		DU.fp(self, [4.5, y - 4, 3.5, y - 10, 1.5, y - 5], col)
+		DU.fc(self, -2.0, y - 1.5, 1.4, Color("ff4d6d"))
+		DU.fc(self, 2.0, y - 1.5, 1.4, Color("ff4d6d"))
+		DU.fp(self, [-1.2, y + 2, -0.4, y + 4, 0.2, y + 2], Color.WHITE)
+
+	## Kadim Muhafız: kristalli dev golem (2 kat büyük)
+	func _draw_boss(fl: bool) -> void:
+		var sleep := mode == "sleep"
+		var br := sin(t * (1.4 if sleep else 4.0))
+		DU.fe(self, 2, 3, 44, 13, Color(0.03, 0.04, 0.08, 0.38))
+		var cc := Color("5ff2ff") if phase == 1 else Color("ff5a4a")
+		if sleep:
+			cc = Color("3a5a66")
+		var B := Color.WHITE if fl else Color("7d8490")
+		var B2 := Color.WHITE if fl else Color("969ca7")
+		var st := 0.0 if (sleep or mode != "walk") else br * 1.6
+		var raise := arm * 14.0
+		draw_set_transform(Vector2(0, 3.0 if sleep else 0.0), 0.0, Vector2(2.0, 2.0))
+		DU.shapes(self, [["r", -11, -5 + st, 9, 12, 2, B], ["r", 2, -5 - st, 9, 12, 2, B],
+			["r", -23, -28 - st - raise, 9, 20, 3, B], ["r", 14, -28 + st - raise, 9, 20, 3, B],
+			["r", -16, -31, 32, 28, 7, B2], ["r", -10, -44 + br * 0.6, 20, 15, 5, B2]], 2.0, Color("1c1b22"))
+		DU.fp(self, [-14, -31, -18, -40, -11, -33], cc)
+		DU.fp(self, [-9, -32, -10, -42, -5, -33], cc)
+		DU.fp(self, [10, -32, 15, -41, 13, -32], cc)
+		DU.fp(self, [-4, -44 + br * 0.6, 0, -52 + br * 0.6, 4, -44 + br * 0.6], cc)
+		DU.fe(self, -7, -28, 7, 3, Color("6dbf5a"))
+		DU.fe(self, 9, -41, 4.5, 2, Color("6dbf5a"))
+		DU.frr(self, -14, -29, 28, 4, 2, Color(1, 1, 1, 0.18))
+		DU.fc(self, -19, -10 - raise, 4.5, Color("5f6570") if not fl else Color.WHITE)
+		DU.fc(self, 18, -10 - raise, 4.5, Color("5f6570") if not fl else Color.WHITE)
+		if sleep:
+			draw_line(Vector2(-7, -36), Vector2(-3, -36), Color("1c1b22"), 1.4)
+			draw_line(Vector2(3, -36), Vector2(7, -36), Color("1c1b22"), 1.4)
+		else:
+			DU.frr(self, -7, -38, 4.5, 3.5, 1, cc)
+			DU.frr(self, 2.5, -38, 4.5, 3.5, 1, cc)
+			draw_polyline(PackedVector2Array([Vector2(-6, -19), Vector2(-2, -14), Vector2(2, -19), Vector2(6, -14)]), cc, 1.4, true)
+		DU.fc(self, 0, -16, 6, Color(cc.r, cc.g, cc.b, 0.25))
+		draw_set_transform(Vector2.ZERO)
 
 
 class Npc:
@@ -270,6 +347,13 @@ class Item:
 			var sq := absf(cos(t * 4.0))
 			DU.shapes(self, [["e", 0, y, 5.2 * sq + 0.8, 5.2, 0.0, Color("f2b830")]], 2.0)
 			DU.fe(self, 0, y, 3.3 * sq + 0.4, 3.4, Color("ffdf6e"))
+		elif kind == "heart":
+			var hp := DU.heart(0, y - 1, 15)
+			var q := hp.duplicate()
+			q.append(hp[0])
+			draw_polyline(q, Color("4a0d16"), 2.0, true)
+			draw_colored_polygon(hp, Color("ff5b6b"))
+			DU.fc(self, -2.2, y - 3.2, 1.3, Color(1, 1, 1, 0.7))
 		elif kind == "gel":
 			DU.shapes(self, [["e", 0, y, 5.5, 4.8, 0.0, Color("7fe07a")]], 2.0)
 			DU.fc(self, -1.6, y - 1.6, 1.4, Color("e0ffd9"))

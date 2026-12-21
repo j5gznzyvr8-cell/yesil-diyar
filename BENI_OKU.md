@@ -1,4 +1,4 @@
-# Yeşil Diyar — Godot 4 (iOS + Android), Aşama 2
+# Yeşil Diyar — Godot 4 (iOS + Android), Aşama 5
 
 Web tabanlı değil: oyun **Godot 4** oyun motoruyla yazıldı ve iPhone'a da Android'e de gerçek (native) uygulama olarak çıkar.
 
@@ -28,7 +28,7 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 
 ## Neler var
 
-**Hikâye ve görevler:** Muhtar Arda'dan 7 görev (odun, taş, balçık, hazine, gece gölgeleri, taş golemler, keşif). Ödüller: altın, kalıcı güç, ekstra kalp, fener. Görev bitince konfetili pankart.
+**Hikâye ve görevler:** Muhtar Arda'dan 10 görev (odun, taş, balçık, hazine, gece gölgeleri, taş golemler, keşif, Kadim Mağara, balıkçılık, hasat). Ödüller: altın, kalıcı güç, ekstra kalp, fener. Görev bitince konfetili pankart.
 
 **Görev yönlendirme:** Hedef ekrandaysa üstünde parlayan işaret, değilse ekran kenarında mesafeli ok; mini haritada ve büyük haritada da görünür. Duraklatma menüsünden açılıp kapanır.
 
@@ -39,6 +39,16 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 **Büyük harita:** Sağ üstteki mini haritaya dokun (ya da M). Sürükleyerek kaydır, iki parmakla ya da +/− ile yakınlaştır. Gezmediğin yerler parşömenle örtülüdür; keşfettikçe açılır.
 
 **Grafik:** Güneşle birlikte dönen ve uzayıp kısalan gerçek gölgeler; sığ suda dip, ışık dalgaları ve güneş parıltısı; rüzgârda dalgalanan çimen ve sallanan ağaçlar; bulut gölgeleri; yağmur ve ıslak zemin; kuş sürüleri, kelebekler, ateş böcekleri, sudan zıplayan balıklar, ormanda düşen yapraklar; gece pencere ve fener haleleri. Yüksek ayarda ek olarak parlama (bloom), renk düzenleme, altın saat ışık huzmeleri.
+
+**Ses ve müzik (Aşama 3):** Gündüz, gece ve köy için üç müzik parçası (yumuşak geçişli); kamp ateşi, yağmur, kuşlar, cırcır böcekleri ve dalga sesleri; savaş, toplama, adım, sandık, dükkân, görev ve uyku efektleri. Bütün sesler koddan üretildi, telif sorunu yok. Duraklatma menüsünde Müzik ve Efektler için ses seviyesi var.
+
+**Kadim Mağara ve boss (Aşama 4):** Tepelerin eteğinde, köyden 55–100 adım uzakta bir mağara girişi var (haritada keşfedince "Mağara" yazar). İçeride 7 oda: girdiğin odanın parmaklıkları iner, yaratıklar yenilince açılır. Yeni düşman yarasa; diken tuzaklı geçitler; kırılınca altın ya da kalp düşüren küpler; Büyük Anahtar sandığı ve kalp kabı veren hazine. Taş kapının ardında Kadim Muhafız uyur: yumruk darbesi, kaya yağmuru, öfkelenince kristal parçalar ve yarasa çağırma. Yere çıkan kırmızı çemberler saldırının nereye ineceğini gösterir. Yenince +1 kalp, +1 güç, 60 altın ve dışarı ışınlanma kapısı. Mağaranın kendi müziği, boss müziği ve damlama sesleri var; içeride mini harita gezdiğin koridorları çizer.
+
+**Balık, tarla ve üretim (Aşama 5):**
+- *Balık tutma:* Tolga'dan olta al (dükkânda yeni Çiftlik sekmesi). Su kenarında düğme "Balık tut" olur. Şamandıra batınca Çek!, sonra ibre yeşil bölgedeyken Çek!. 5 tür: Sazan, Hamsi (derin su), Alabalık (gündüz), Yayın Balığı (gece), Altın Balık (nadir, yağmurda daha sık). Yürürsen ya da vurulursan olta toplanır.
+- *Tarla:* Evinin sağında 6 karo. Havuç (2 gün), Mısır (3 gün), Balkabağı (4 gün). Her gün sula; yağmur kendiliğinden sular. Olgunlaşınca üstünde yıldız çıkar, Topla.
+- *Çanta ve çalışma masası:* Sağ alttaki çanta düğmesi (klavyede B) eşyaları gösterir; yemekler oradan yenir. Evine gidip "Çalışma masası"nı seçince tarifler açılır: Şifa İksiri, Izgara Balık, Sebze Çorbası (hız), Kabak Turtası (2 dk +2 hasar), Usta Olta (yeşil bölge geniş).
+- Balık ve hasat Tolga'ya satılır.
 
 **Grafik kademeleri (duraklatma menüsü ya da açılış ekranı):**
 - Düşük: ışıklar ve sallanma kapalı, daha az ayrıntı; en akıcı
@@ -56,5 +66,9 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - `main.gd` oyun döngüsü · `hud.gd` arayüz · `world.gd` dünya üretimi
 - `art.gd` statik çizimler · `baker.gd` doku basımı
 - `chunk.gd`, `terrain.gdshader` arazi · `prop.gd`, `vprop.gd` nesneler ve köy
+- `dungeon.gd` Kadim Mağara (odalar, kapılar, tuzaklar, boss) · `cave.gd` mağara girişi
+- `fishing.gd` balık tutma · `farm.gd` tarla
+- `smoke.gd` yalnızca GitHub derlemesinde çalışan otomatik zindan denemesi (telefonda çalışmaz)
+- `sound.gd` ses sistemi, `sfx_*.ogg` / `amb_*.ogg` / `mus_*.ogg` sesler
 - `life.gd` kuşlar, balıklar, böcekler · `map.gd` harita
 - `sprite/shadow/post/vignette/map.gdshader` gölgelendiriciler

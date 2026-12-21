@@ -1,0 +1,171 @@
+extends Node
+## Otomatik deneme: yalnızca GitHub Actions'ta (CI=true ortam değişkeni) çalışır, telefonda asla.
+## Oyunu başlatır, Kadim Mağara'ya girer, odaları temizler, küp/sandık/kapıyı dener,
+## boss'un bütün saldırılarını çalıştırıp yener ve dışarı çıkar. Bir şey bozuksa
+## derleme kaydında "SCRIPT ERROR" olarak görünür.
+
+const DG = preload("res://dungeon.gd")
+
+var main
+
+
+func _ready() -> void:
+	_run()
+
+
+func _until(cond: Callable, max_frames: int) -> bool:
+	for i in max_frames:
+		if main.dialog != null and not main.dialog.get("smoke", false):
+			main.dialog = null
+		main.paused = false
+		main.hp = main.max_hp
+		if cond.call():
+			return true
+		await get_tree().process_frame
+	return false
+
+
+## Aşama 5: dükkân, tarla, balık, çanta ve çalışma masası
+func _stage5() -> void:
+	main.inv["coin"] = 2000
+	main.open_shop()
+	for t in 4:
+		main.shop_action({"act": "tab", "i": t})
+		await _until(func(): return false, 2)
+	main.shop_action({"act": "rod"})
+	for c in ["havuc", "misir", "kabak"]:
+		main.shop_action({"act": "seed", "id": c, "n": 3, "cost": 10})
+	main.close_shop()
+	main.player.position = main.farm.center(0) + Vector2(0, 10)
+	await _until(func(): return false, 2)
+	_say("tarla etkileşimi: " + str(main.find_interact()))
+	main.farm.plant(0, "havuc")
+	main.farm.plant(1, "misir")
+	main.farm.plant(2, "kabak")
+	for d in 4:
+		for i in 3:
+			if main.farm.label(i) == "Sula":
+				main._plot_action(i)
+		main.farm.new_day()
+		await _until(func(): return false, 2)
+	for i in 3:
+		main._plot_action(i)
+	_say("hasat: havuç %d, mısır %d, kabak %d" % [main.inv["havuc"], main.inv["misir"], main.inv["kabak"]])
+	main.player.position = Vector2(200, 120)
+	main.fishing.start(main.player.position + Vector2(60, 0))
+	var ok: bool = await _until(func(): return main.fishing.stage == "bite", 600)
+	if ok:
+		main.fishing.tap()
+		for k in 6:
+			main.fishing.needle = main.fishing.zone_c
+			main.fishing.tap()
+			if main.fishing.stage == "done":
+				break
+		await _until(func(): return not main.fishing.active, 300)
+	var fishn: int = main.have("fish")
+	_say("balık tutuldu: %d" % fishn)
+	main.inv["berry"] = 10
+	main.inv["gel"] = 10
+	main.inv["wood"] = 20
+	main.inv["stone"] = 10
+	main.open_bag(true, 1)
+	await _until(func(): return false, 2)
+	for i in main.RCL.size():
+		main.shop_action({"act": "craft", "i": i})
+	main.shop_action({"act": "tab", "i": 0})
+	await _until(func(): return false, 2)
+	for id in ["iksir", "izgara", "corba", "turta"]:
+		main.hp = 1
+		main.shop_action({"act": "use", "id": id})
+	main.close_shop()
+	main.open_shop()
+	main.shop_action({"act": "tab", "i": 3})
+	await _until(func(): return false, 2)
+	main.shop_action({"act": "sellfish"})
+	main.shop_action({"act": "sellcrop"})
+	main.close_shop()
+	_say("aşama 5 denendi (olta %d, altın %d)" % [main.rod, main.inv["coin"]])
+
+
+func _say(s: String) -> void:
+	print("SMOKE: ", s)
+
+
+func _run() -> void:
+	var ok: bool = await _until(func(): return main.state == "title", 3000)
+	if not ok:
+		_say("başlık ekranı gelmedi")
+		return
+	Engine.time_scale = 2.0
+	main.max_hp = 60
+	main.start_play()
+	await _until(func(): return false, 30)
+	await _stage5()
+	# mağara girişi
+	main.player.position = main.world.cave + Vector2(0, 40)
+	await _until(func(): return false, 3)
+	_say("giriş etkileşimi: " + str(main.find_interact()))
+	main._ask_cave()
+	main.dialog["smoke"] = true
+	main.choose(main.dialog["opts"][0])
+	ok = await _until(func(): return main.in_dungeon and main.trans == null, 300)
+	_say("zindan: " + str(ok))
+	if not ok:
+		return
+	var D = main.dungeon
+	# odalar
+	for r in [1, 2, 3, 4]:
+		var rr: Rect2i = DG.ROOMS[r]["r"]
+		main.player.position = DG.ORIGIN + Vector2(rr.get_center()) * 32.0 + Vector2(16, 16)
+		await _until(func(): return D.room_state[r] == "fight", 90)
+		await _until(func(): return false, 20)
+		for e in main.enemies.duplicate():
+			if is_instance_valid(e) and e.dying < 0.0:
+				main.damage_enemy(e, 999, 0.0)
+		ok = await _until(func(): return D.room_state[r] == "clear", 120)
+		_say("oda %d temizlendi: %s" % [r, str(ok)])
+	# küpler, sandıklar, taş kapı
+	for p in D.pots.duplicate():
+		if is_instance_valid(p) and not p.broken:
+			var pp: Vector2 = p.position
+			main.player.position = pp + Vector2(0, 30)
+			D.hit_pots(pp + Vector2(0, -8), 0.0)
+	await _until(func(): return false, 10)
+	D.open_chest("C")
+	D.open_chest("H")
+	D.try_door()
+	_say("anahtar %s, kapı %s" % [str(main.dg["key"]), str(main.dg["door"])])
+	# boss
+	main.player.position = DG.ORIGIN + DG.ARENA_C + Vector2(0, 120)
+	ok = await _until(func(): return D.boss_state == "fight", 90)
+	_say("boss uyandı: " + str(ok))
+	if not ok:
+		return
+	var b = D.boss
+	await _until(func(): return b.mode == "walk", 200)
+	main.player.position = b.position + Vector2(0, 70)
+	D._boss_choose(b, 70.0)
+	await _until(func(): return b.mode == "walk" and D.hazards.is_empty(), 300)
+	D._boss_choose(b, 500.0)
+	await _until(func(): return b.mode == "walk" and D.hazards.is_empty(), 300)
+	_say("yumruk ve kaya yağmuru denendi")
+	main.damage_enemy(b, int(b.hp) - 60, 0.0)
+	ok = await _until(func(): return b.phase == 2 and b.mode == "walk", 400)
+	_say("öfke evresi ve yarasalar: " + str(ok))
+	b.mode = "shards"
+	b.mt = 1.7
+	b.wave_n = 0
+	await _until(func(): return b.mode == "walk" and D.shots.is_empty(), 400)
+	_say("kristal parçalar denendi")
+	main.damage_enemy(b, 999, 0.0)
+	ok = await _until(func(): return D.boss_state == "dead", 600)
+	_say("boss yenildi: " + str(ok))
+	# çıkış
+	main.player.position = D.portal
+	await _until(func(): return false, 3)
+	_say("portal etkileşimi: " + str(main.find_interact()))
+	main.interact()
+	ok = await _until(func(): return not main.in_dungeon and main.trans == null, 300)
+	_say("dışarı çıkıldı: " + str(ok))
+	Engine.time_scale = 1.0
+	print("SMOKE OK")

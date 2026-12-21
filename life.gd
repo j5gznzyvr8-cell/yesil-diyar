@@ -92,12 +92,14 @@ func update(dt: float) -> void:
 		if e < WorldS.E_SHAL - 0.02:
 			var d := Vector2(cos(randf() * TAU), 0.0) * _rf(26, 40)
 			fish.append({"p0": p, "p1": p + d, "t": 0.0, "dur": _rf(0.7, 0.95), "s": false})
+			main.snd.play("balik", p, -8.0, 0.15)
 			main.ground_fx.ring(p, 14.0, Color.WHITE, 0.6, 1.4)
 	for f in fish:
 		f["t"] += dt
 		if not f["s"] and f["t"] >= f["dur"]:
 			f["s"] = true
 			main.ground_fx.ring(f["p1"], 18.0, Color.WHITE, 0.7, 1.6)
+			main.snd.play("balik", f["p1"], -4.0, 0.15)
 			main.fx.burst(f["p1"] + Vector2(0, -2), Color(0.85, 0.95, 1.0, 0.8), 4, 50.0)
 	fish = fish.filter(func(f): return f["t"] < f["dur"] + 0.1)
 	queue_redraw()

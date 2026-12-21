@@ -93,6 +93,16 @@ func to_px(w: Vector2) -> Vector2:
 	return w / PX + Vector2(N / 2, N / 2)
 
 
+## Bu dünya noktası keşfedildi mi?
+func seen(w: Vector2) -> bool:
+	var p := to_px(w)
+	var x := floori(p.x)
+	var y := floori(p.y)
+	if fog == null or x < 0 or y < 0 or x >= N or y >= N:
+		return false
+	return fog.get_pixel(x, y).r > 0.3
+
+
 func to_world(p: Vector2) -> Vector2:
 	return (p - Vector2(N / 2, N / 2)) * PX
 

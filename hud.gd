@@ -6,6 +6,9 @@ extends Node2D
 const DU = preload("res://du.gd")
 const CD = preload("res://chars.gd")
 const MapS = preload("res://map.gd")
+const DG = preload("res://dungeon.gd")
+const FI = preload("res://fishing.gd")
+const FA = preload("res://farm.gd")
 const MINI_SPAN := 106.0
 
 var main
@@ -70,7 +73,7 @@ func layout() -> Dictionary:
 	var v := vp()
 	var bx := safe.end.x - 18.0
 	var by := minf(safe.end.y, v.y) - 18.0
-	return {"atk": Vector3(bx - 46, by - 50, 46), "act": Vector3(bx - 150, by - 30, 34), "eat": Vector3(bx - 46, by - 150, 28)}
+	return {"atk": Vector3(bx - 46, by - 50, 46), "act": Vector3(bx - 150, by - 30, 34), "eat": Vector3(bx - 46, by - 150, 28), "bag": Vector3(bx - 150, by - 104, 24)}
 
 
 func mini_rect() -> Rect2:
@@ -88,7 +91,7 @@ func _hit(c: Vector3, p: Vector2) -> bool:
 
 
 func overlay_open() -> bool:
-	return main.dialog != null or main.shop != null or main.map_open or main.sleep_fx != null or main.paused
+	return main.dialog != null or main.shop != null or main.map_open or main.sleep_fx != null or main.paused or main.trans != null
 
 
 # ------------------------------------------------------------ dokunma
@@ -106,15 +109,17 @@ func on_touch(idx: int, p: Vector2, pressed: bool) -> bool:
 	if main.state == "title":
 		for b in title_boxes:
 			if b["r"].has_point(p):
+				main.snd.ui()
 				var f: Callable = b["f"]
 				f.call()
 				return true
 		return true
-	if main.sleep_fx != null:
+	if main.sleep_fx != null or main.trans != null:
 		return true
 	if main.paused:
 		for b in pause_boxes:
 			if b["r"].has_point(p):
+				main.snd.ui()
 				var f: Callable = b["f"]
 				f.call()
 				return true
@@ -122,6 +127,7 @@ func on_touch(idx: int, p: Vector2, pressed: bool) -> bool:
 	if main.map_open:
 		for b in map_boxes:
 			if b["r"].has_point(p):
+				main.snd.ui()
 				var f: Callable = b["f"]
 				f.call()
 				return true
@@ -131,25 +137,36 @@ func on_touch(idx: int, p: Vector2, pressed: bool) -> bool:
 	if main.shop != null:
 		for b in shop_boxes:
 			if b["r"].has_point(p):
+				main.snd.ui()
 				main.shop_action(b["a"])
 				return true
 		return true
 	if main.dialog != null:
 		for b in dlg_boxes:
 			if b["r"].has_point(p):
+				main.snd.ui()
 				main.choose(b["o"])
 				return true
 		return true
 	if p.distance_to(pause_pos()) < 24.0:
+		main.snd.ui()
 		main.set_paused(true)
 		return true
 	if mini_rect().grow(4.0).has_point(p):
+		main.snd.ui()
 		main.open_map()
 		return true
 	var L := layout()
 	if _hit(L["atk"], p):
+		if main.fishing != null and main.fishing.active:
+			main.fishing.tap()
+			return true
 		atk_id = idx
 		main.attack_held = true
+		return true
+	if _hit(L["bag"], p):
+		main.snd.ui()
+		main.open_bag(false, 0)
 		return true
 	if _hit(L["act"], p):
 		main.interact()
@@ -285,7 +302,57 @@ func heart(x: float, y: float, s: float, fill: float) -> void:
 
 func icon(k: String, x: float, y: float, ci: CanvasItem = null) -> void:
 	var c: CanvasItem = self if ci == null else ci
+	if k.begins_with("fish_"):
+		var fk := k.substr(5)
+		if FI.FISH.has(fk):
+			FI.draw_fish(c, x + 2, y, 0.62, FI.FISH[fk]["c"], fk == "altin")
+		return
+	if k.begins_with("seed_"):
+		var sc := {"havuc": Color("f08a2a"), "misir": Color("f2cf4a"), "kabak": Color("e07a2a")}
+		DU.shapes(c, [["e", x, y + 2, 6.5, 6, 0.0, Color("d8c39a")]], 1.8)
+		DU.frr(c, x - 3, y - 7, 6, 4, 1.5, Color("b89c6a"))
+		DU.fc(c, x, y + 2, 2.6, sc.get(k.substr(5), Color.WHITE))
+		return
 	match k:
+		"havuc":
+			DU.shapes(c, [["p", DU.v2([x - 6, y - 4, x + 6, y - 4, x + 1, y + 9]), Color("f08a2a")]], 1.8)
+			c.draw_line(Vector2(x - 2, y - 4), Vector2(x - 4, y - 10), Color("4f9a3e"), 2.0, true)
+			c.draw_line(Vector2(x + 1, y - 4), Vector2(x + 2, y - 11), Color("6fc152"), 2.0, true)
+		"misir":
+			DU.shapes(c, [["e", x, y, 4.5, 8.5, 0.0, Color("f2cf4a")]], 1.8)
+			DU.fe(c, x - 4, y + 3, 2.5, 6, Color("6fc152"), 0.3)
+			DU.fe(c, x + 4, y + 3, 2.5, 6, Color("4f9a3e"), -0.3)
+		"kabak":
+			DU.shapes(c, [["e", x, y + 1, 8, 6.5, 0.0, Color("f08a2a")]], 1.8)
+			c.draw_line(Vector2(x - 3, y - 4), Vector2(x - 3, y + 6), Color(0, 0, 0, 0.2), 1.0)
+			c.draw_line(Vector2(x + 3, y - 4), Vector2(x + 3, y + 6), Color(0, 0, 0, 0.2), 1.0)
+			c.draw_line(Vector2(x, y - 5), Vector2(x + 2, y - 9), Color("5a7a2a"), 2.0, true)
+		"iksir":
+			DU.shapes(c, [["r", x - 2.5, y - 9, 5, 5, 1.5, Color("cfe6f2")], ["c", x, y + 2, 6.5, Color("e8405a")]], 1.8)
+			DU.fc(c, x - 2, y, 1.8, Color(1, 1, 1, 0.5))
+		"izgara":
+			FI.draw_fish(c, x + 2, y, 0.6, Color("b5763a"))
+			for i in 3:
+				c.draw_line(Vector2(x - 4 + i * 4, y - 3), Vector2(x - 6 + i * 4, y + 3), Color(0.2, 0.1, 0.05, 0.7), 1.2)
+		"corba":
+			DU.shapes(c, [["p", DU.v2([x - 8, y - 2, x + 8, y - 2, x + 5, y + 6, x - 5, y + 6]), Color("c9a06a")]], 1.8)
+			DU.fe(c, x, y - 2, 7, 2, Color("f0a030"))
+			DU.fc(c, x - 2, y - 2.5, 1.2, Color("f08a2a"))
+			DU.fc(c, x + 3, y - 2, 1.2, Color("6fc152"))
+		"turta":
+			DU.shapes(c, [["e", x, y + 1, 8.5, 5.5, 0.0, Color("d8a050")]], 1.8)
+			DU.fe(c, x, y, 6, 3.4, Color("e07a2a"))
+			c.draw_line(Vector2(x - 4, y), Vector2(x + 4, y), Color("d8a050"), 1.2)
+		"olta":
+			c.draw_line(Vector2(x - 7, y + 8), Vector2(x + 7, y - 9), DU.OUT, 4.0, true)
+			c.draw_line(Vector2(x - 7, y + 8), Vector2(x + 7, y - 9), Color("b08050"), 2.2, true)
+			c.draw_line(Vector2(x + 7, y - 9), Vector2(x + 7, y + 4), Color(1, 1, 1, 0.8), 1.0)
+			DU.fc(c, x + 7, y + 5, 2.2, Color("e8403a"))
+			DU.fc(c, x - 4, y + 4, 2.5, Color("5a5a62"))
+		"bag":
+			DU.shapes(c, [["e", x, y + 2, 8.5, 7.5, 0.0, Color("a8743e")], ["r", x - 4, y - 9, 8, 5, 2, Color("8a5a30")]], 1.8)
+			c.draw_line(Vector2(x - 5, y - 4), Vector2(x + 5, y - 4), Color("e8c25a"), 1.6)
+			DU.fc(c, x, y + 2, 2.2, Color("e8c25a"))
 		"wood":
 			DU.shapes(c, [["r", x - 8, y - 4, 16, 8, 4, Color("8a5a30")], ["c", x + 6, y, 4, Color("d7a66b")]], 2.0)
 			DU.fc(c, x + 6, y, 1.6, Color("8a5a30"))
@@ -302,6 +369,14 @@ func icon(k: String, x: float, y: float, ci: CanvasItem = null) -> void:
 			DU.shapes(c, [["c", x, y, 7, Color("e0a82e")]], 2.0)
 			DU.fc(c, x, y, 5, Color("ffd34d"))
 			c.draw_rect(Rect2(x - 1, y - 3, 2, 6), Color("e0a82e"))
+		"heart":
+			var hp := DU.heart(x, y, 15)
+			c.draw_colored_polygon(hp, Color("ff5b6b"))
+			DU.fc(c, x - 2.5, y - 2.5, 1.3, Color(1, 1, 1, 0.7))
+		"key":
+			DU.shapes(c, [["c", x - 4, y, 4.5, Color("e8b640")], ["r", x - 1, y - 1.6, 10, 3.2, 1, Color("e8b640")]], 1.8, Color("3a2408"))
+			DU.fc(c, x - 4, y, 1.8, Color("3a2408"))
+			c.draw_rect(Rect2(x + 5, y + 1.4, 2, 3), Color("e8b640"))
 
 
 func _wrap(s: String, max_w: float, size: int) -> PackedStringArray:
@@ -420,6 +495,10 @@ func _draw() -> void:
 		DU.fc(self, ix2, iy2, 4.5, Color("ffd34d"))
 	txt(main.clock_text(), Vector2(c.x - 24, iy2), 13, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	txt("Gün %d" % main.day_num(), Vector2(c.x + 46, iy2), 10, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_RIGHT)
+	if main.in_dungeon and main.dg["key"] and not main.dg["door"]:
+		panel(c.x - 50, mr.end.y + 40, 100, 26, 13)
+		icon("key", c.x - 30, mr.end.y + 53)
+		txt("Anahtar", Vector2(c.x - 14, mr.end.y + 53), 12, Color("ffe680"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	# bölge bildirimi
 	if main.toast_t > 0.0:
 		var a2 := clampf(minf(main.toast_t, 2.6 - main.toast_t) * 3.0, 0.0, 1.0)
@@ -443,6 +522,8 @@ func _draw() -> void:
 	_flyers(dt)
 	_banner(v, dt)
 	if not overlay_open():
+		_boss_bar(v)
+		_fishing_hud(v)
 		_controls(v)
 	if main.dialog != null:
 		_dialog(v)
@@ -452,8 +533,69 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, v), Color(0.05, 0.06, 0.1, 0.94))
 	if main.sleep_fx != null:
 		_sleep(v)
+	if main.trans != null:
+		_trans(v)
 	if main.paused:
 		_pause_menu(v)
+
+
+func _fishing_hud(v: Vector2) -> void:
+	var F = main.fishing
+	if F == null or not F.active:
+		return
+	var y := v.y * 0.6
+	var st: String = F.stage
+	if st == "reel":
+		var w := minf(v.x - 80.0, 260.0)
+		var x := (v.x - w) / 2.0
+		panel(x - 14, y - 38, w + 28, 80, 14)
+		txt("İbre yeşildeyken Çek!", Vector2(v.x / 2.0, y - 22), 13, Color("ffe9a8"), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
+		DU.frr(self, x, y - 8, w, 18, 9, Color(1, 1, 1, 0.12))
+		var zc: float = F.zone_c
+		var zw: float = F.zone_w
+		DU.frr(self, x + w * (zc - zw / 2.0), y - 8, w * zw, 18, 7, Color("5fdc7a"))
+		DU.frr(self, x + w * (zc - zw / 2.0) + 3, y - 6, w * zw - 6, 4, 2, Color(1, 1, 1, 0.3))
+		var nx: float = x + w * float(F.needle)
+		draw_line(Vector2(nx, y - 13), Vector2(nx, y + 15), DU.OUT, 5.0)
+		draw_line(Vector2(nx, y - 13), Vector2(nx, y + 15), Color.WHITE, 2.6)
+		DU.fp(self, [nx - 6, y - 17, nx + 6, y - 17, nx, y - 10], Color.WHITE)
+		var nd: int = F.need
+		for k in nd:
+			DU.fc(self, v.x / 2.0 - (nd - 1) * 9.0 + k * 18.0, y + 28, 5, Color("ffc933") if k < int(F.hits) else Color(1, 1, 1, 0.2))
+	elif st == "bite":
+		var s := 30 + int(absf(sin(main.real_time * 18.0)) * 4.0)
+		txt("ÇEK!", Vector2(v.x / 2.0, y), s, Color("ffc933"), HORIZONTAL_ALIGNMENT_CENTER, 6, Color(0.08, 0.06, 0.12, 0.85), true)
+	elif st == "cast" or st == "wait":
+		txt("Şamandıra batınca Çek!", Vector2(v.x / 2.0, y), 13, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.8), true)
+	elif st == "done":
+		var FD: Dictionary = FI.FISH[F.fish]
+		panel(v.x / 2.0 - 90, y - 30, 180, 60, 14)
+		FI.draw_fish(self, v.x / 2.0 - 52, y, 1.3, FD["c"], F.fish == "altin")
+		txt(str(FD["n"]), Vector2(v.x / 2.0 - 22, y - 8), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txt("+1  •  %d altın değer" % int(FD["price"]), Vector2(v.x / 2.0 - 22, y + 12), 11, Color("ffe680"), HORIZONTAL_ALIGNMENT_LEFT)
+
+
+func _trans(v: Vector2) -> void:
+	var t: float = main.trans["t"]
+	var a := t / 0.42 if t < 0.42 else (1.0 if t < 0.62 else 1.0 - (t - 0.62) / 0.43)
+	draw_rect(Rect2(Vector2.ZERO, v), Color(0, 0, 0, clampf(a, 0.0, 1.0)))
+
+
+func _boss_bar(v: Vector2) -> void:
+	var D = main.dungeon
+	if D == null or D.boss_state != "fight" or D.boss == null or not is_instance_valid(D.boss):
+		return
+	var b = D.boss
+	var w := minf(v.x - 40.0, 320.0)
+	var x := v.x / 2.0 - w / 2.0
+	var y := minf(safe.end.y, v.y) - 228.0
+	txt("KADİM MUHAFIZ", Vector2(v.x / 2.0, y - 11), 13, Color("ffd25e"), HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.85), true)
+	DU.frr(self, x - 3, y - 3, w + 6, 16, 8, DU.OUT)
+	DU.frr(self, x, y, w, 10, 5, Color(0.28, 0.1, 0.13))
+	var f := clampf(float(b.hp) / float(b.max_hp), 0.0, 1.0)
+	DU.frr(self, x, y, maxf(10.0, w * f), 10, 5, Color("ff8a3a") if b.phase == 2 else Color("ff5b6b"))
+	DU.frr(self, x + 3, y + 1.5, maxf(4.0, w * f - 6.0), 3, 1.5, Color(1, 1, 1, 0.28))
+	draw_line(Vector2(x + w / 2.0, y - 1), Vector2(x + w / 2.0, y + 11), Color(1, 1, 1, 0.45), 1.5)
 
 
 func _edge_glow(v: Vector2, c: Color) -> void:
@@ -638,6 +780,9 @@ func _guide_marker(v: Vector2) -> void:
 # ------------------------------------------------------------ mini harita
 func _minimap() -> void:
 	var r := mini_rect()
+	if main.in_dungeon:
+		_dg_minimap(r)
+		return
 	var mx := r.position.x
 	var my := r.position.y
 	var ms := r.size.x
@@ -658,6 +803,10 @@ func _minimap() -> void:
 		var ep: Vector2 = c + (e.position - pp) * sc
 		if r.grow(-3.0).has_point(ep):
 			DU.fc(self, ep.x, ep.y, 1.8, Color("c38bff") if e.type == "shadow" else Color("ff6b6b"))
+	var cvp: Vector2 = c + (main.world.cave - pp) * sc
+	if r.grow(-5.0).has_point(cvp):
+		DU.shapes(self, [["e", cvp.x, cvp.y, 5.5, 4.5, 0.0, Color("8d877c")]], 1.6)
+		DU.fe(self, cvp.x, cvp.y + 1.0, 2.2, 2.4, Color("120e14"))
 	var vpos: Vector2 = c - pp * sc
 	vpos = vpos.clamp(r.position + Vector2(6, 6), r.end - Vector2(6, 6))
 	DU.shapes(self, [["p", DU.v2([vpos.x - 5, vpos.y + 1, vpos.x, vpos.y - 5, vpos.x + 5, vpos.y + 1]), Color("d6453d")], ["r", vpos.x - 3.5, vpos.y, 7, 5, 1, Color("f3e5c8")]], 2.0)
@@ -680,6 +829,43 @@ func _minimap() -> void:
 	DU.fc(self, gx, gy, 9, Color(0.13, 0.15, 0.23, 0.92))
 	draw_arc(Vector2(gx - 1, gy - 1), 3.6, 0, TAU, 16, Color.WHITE, 1.6, true)
 	draw_line(Vector2(gx + 1.6, gy + 1.6), Vector2(gx + 4.5, gy + 4.5), Color.WHITE, 1.8, true)
+
+
+## Zindanda mini harita: gezilen karolar
+func _dg_minimap(r: Rect2) -> void:
+	var mx := r.position.x
+	var my := r.position.y
+	var ms := r.size.x
+	var c := r.get_center()
+	DU.frr(self, mx - 2, my + 1, ms + 4, ms + 4, 18, Color(0, 0, 0, 0.35))
+	DU.frr(self, mx, my, ms, ms, 16, Color(0.07, 0.06, 0.09, 0.95))
+	var D = main.dungeon
+	var pp: Vector2 = main.player.position
+	var span := 104.0
+	var sc: float = ms / (span * 8.0)
+	if D != null and D.mini_tex != null:
+		var pc: Vector2 = (pp - DG.ORIGIN) / 8.0
+		var src := Rect2(pc - Vector2(span, span) / 2.0, Vector2(span, span))
+		var clip := src.intersection(Rect2(0, 0, DG.W * 4, DG.H * 4))
+		if clip.size.x > 0.0 and clip.size.y > 0.0:
+			var s := ms / span
+			draw_texture_rect_region(D.mini_tex, Rect2(r.position + (clip.position - src.position) * s, clip.size * s), clip)
+	for e in main.enemies:
+		var ep: Vector2 = c + (e.position - pp) * sc
+		if r.grow(-3.0).has_point(ep):
+			DU.fc(self, ep.x, ep.y, 3.2 if e.type == "boss" else 1.8, Color("c38bff") if e.type == "shadow" else Color("ff6b6b"))
+	if main.guide_on and main.guide.has("p"):
+		var gp: Vector2 = c + (main.guide["p"] - pp) * sc
+		gp = gp.clamp(r.position + Vector2(6, 6), r.end - Vector2(6, 6))
+		DU.shapes(self, [["p", DU.v2([gp.x, gp.y - 5.5, gp.x + 4.5, gp.y, gp.x, gp.y + 5.5, gp.x - 4.5, gp.y]), Color("ffc933")]], 1.8)
+	draw_set_transform(c, main.player.dir)
+	DU.shapes(self, [["p", DU.v2([7, 0, -4.5, -5, -2, 0, -4.5, 5]), Color.WHITE]], 2.2)
+	draw_set_transform(Vector2.ZERO)
+	var fr := DU.rrect(mx, my, ms, ms, 16)
+	fr.append(fr[0])
+	draw_polyline(fr, DU.OUT, 4.0, true)
+	draw_polyline(fr, Color("9a8a70"), 2.2, true)
+	txt("Mağara", Vector2(c.x, my + ms - 9), 10, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.85), true)
 
 
 # ------------------------------------------------------------ büyük harita
@@ -765,6 +951,13 @@ class MapMarks:
 			if r.has_point(vc):
 				DU.shapes(self, [["p", DU.v2([vc.x - 7, vc.y, vc.x, vc.y - 7, vc.x + 7, vc.y]), Color("c4513f")], ["r", vc.x - 5, vc.y, 10, 7, 1, Color("f3e5c8")]], 2.0)
 				H.txt("Köy", vc + Vector2(0, 16), 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.85), true, self)
+			var q_cave: bool = M.qi < M.QL.size() and str(M.QL[M.qi]["kind"]) == "boss"
+			if M.map.seen(M.world.cave) or q_cave:
+				var cc: Vector2 = H.map_to_screen(M.map.to_px(M.world.cave))
+				if r.has_point(cc):
+					DU.shapes(self, [["e", cc.x, cc.y, 8, 6.5, 0.0, Color("8d877c")]], 2.0)
+					DU.fe(self, cc.x, cc.y + 1.5, 3.4, 3.6, Color("120e14"))
+					H.txt("Mağara", cc + Vector2(0, 15), 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.85), true, self)
 			if M.map_zoom >= 3.0:
 				var hc: Vector2 = H.map_to_screen(M.map.to_px(Vector2(112, 250)))
 				if r.has_point(hc):
@@ -897,6 +1090,9 @@ func _controls(v: Vector2) -> void:
 	var b: Vector3 = L["act"]
 	_btn(b, Color("5fdc7a") if it != null else Color("5a5f70"), Color("23944a") if it != null else Color("353946"), false)
 	txt(it["label"] if it != null else "El", Vector2(b.x, b.y), 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0, 0, 0, 0.35), true)
+	var bg: Vector3 = L["bag"]
+	_btn(bg, Color("b08a58"), Color("6b4a2a"), false)
+	icon("bag", bg.x, bg.y - 2)
 	var e: Vector3 = L["eat"]
 	_btn(e, Color("6a6f82"), Color("3a3e4c"), false)
 	icon("berry", e.x, e.y - 3)
@@ -970,6 +1166,8 @@ func _shop_rows() -> Array:
 	var rows: Array = []
 	var S: Dictionary = main.shop
 	var coin: int = main.inv["coin"]
+	if S.get("mode", "") == "bag":
+		return _bag_rows()
 	match int(S["tab"]):
 		0:
 			for i in CD.WEAPONS.size():
@@ -996,6 +1194,29 @@ func _shop_rows() -> Array:
 				else:
 					row["btn"] = {"l": str(costs[lv]), "kind": "buy", "ok": coin >= int(costs[lv]), "a": {"act": "up", "i": i}}
 				rows.append(row)
+		3:
+			if main.rod == 0:
+				rows.append({"icon": "olta", "name": "Olta", "desc": "Su kenarında Balık tut", "btn": {"l": "40", "kind": "buy", "ok": coin >= 40, "a": {"act": "rod"}}})
+			for cid in FA.CORDER:
+				var C: Dictionary = FA.CROPS[cid]
+				var n := 2 if cid == "kabak" else 3
+				var cost: int = int(C["seed"]) * n
+				rows.append({"icon": "seed_" + str(cid), "name": "%d %s tohumu" % [n, str(C["n"])], "desc": "%d günde büyür • %d altına satılır" % [int(C["days"]), int(C["price"])],
+					"btn": {"l": str(cost), "kind": "buy", "ok": coin >= cost, "a": {"act": "seed", "id": cid, "n": n, "cost": cost}}})
+			var fv := 0
+			var fnum := 0
+			for f in FI.ORDER:
+				var cnt: int = main.inv["fish_" + str(f)]
+				fnum += cnt
+				fv += cnt * int(FI.FISH[f]["price"])
+			rows.append({"icon": "fish_sazan", "name": "Balıkları Sat", "desc": "%d balık" % fnum, "btn": {"l": "+%d" % fv, "kind": "sell", "ok": fv > 0, "a": {"act": "sellfish"}}})
+			var cv := 0
+			var cnum := 0
+			for c in FA.CORDER:
+				var cnt2: int = main.inv[c]
+				cnum += cnt2
+				cv += cnt2 * int(FA.CROPS[c]["price"])
+			rows.append({"icon": "havuc", "name": "Hasadı Sat", "desc": "%d ürün" % cnum, "btn": {"l": "+%d" % cv, "kind": "sell", "ok": cv > 0, "a": {"act": "sellcrop"}}})
 		_:
 			rows.append({"icon": "potion", "name": "Can İksiri", "desc": "Bütün canını hemen doldurur", "btn": {"l": "15", "kind": "buy", "ok": coin >= 15 and main.hp < main.max_hp, "a": {"act": "potion"}}})
 			rows.append({"icon": "berry", "name": "5 Böğürtlen", "desc": "Yolda ye, can kazan", "btn": {"l": "10", "kind": "buy", "ok": coin >= 10, "a": {"act": "berries"}}})
@@ -1003,6 +1224,65 @@ func _shop_rows() -> Array:
 				rows.append({"icon": "lantern", "name": "Fener", "desc": "Geceleri geniş ışık", "btn": {"l": "80", "kind": "buy", "ok": coin >= 80, "a": {"act": "lantern"}}})
 			var g: int = main.inv["gel"]
 			rows.append({"icon": "gel", "name": "Jöle Sat", "desc": "%d jöle × 3 altın" % g, "btn": {"l": "+%d" % (g * 3), "kind": "sell", "ok": g > 0, "a": {"act": "sell"}}})
+	return rows
+
+
+## Çanta: eşyalar ve çalışma masası tarifleri
+func _bag_rows() -> Array:
+	var rows: Array = []
+	var S: Dictionary = main.shop
+	var inv: Dictionary = main.inv
+	if int(S["tab"]) == 0:
+		if main.rod > 0:
+			rows.append({"icon": "olta", "name": "Usta Olta" if main.rod >= 2 else "Olta", "desc": "Su kenarında Balık tut düğmesine bas", "btn": {"l": "Var", "kind": "on"}})
+		var parts := PackedStringArray()
+		var tot := 0
+		for f in FI.ORDER:
+			var n: int = inv["fish_" + str(f)]
+			if n > 0:
+				parts.append("%s %d" % [str(FI.FISH[f]["n"]), n])
+				tot += n
+		if tot > 0:
+			rows.append({"icon": "fish_sazan", "name": "Balıklar", "desc": " • ".join(parts), "btn": {"l": str(tot), "kind": "on"}})
+		parts = PackedStringArray()
+		tot = 0
+		for c in FA.CORDER:
+			var n2: int = inv[c]
+			if n2 > 0:
+				parts.append("%s %d" % [str(FA.CROPS[c]["n"]), n2])
+				tot += n2
+		if tot > 0:
+			rows.append({"icon": "havuc", "name": "Hasat", "desc": " • ".join(parts), "btn": {"l": str(tot), "kind": "on"}})
+		parts = PackedStringArray()
+		tot = 0
+		for c in FA.CORDER:
+			var n3: int = inv["seed_" + str(c)]
+			if n3 > 0:
+				parts.append("%s %d" % [str(FA.CROPS[c]["n"]), n3])
+				tot += n3
+		if tot > 0:
+			rows.append({"icon": "seed_havuc", "name": "Tohumlar", "desc": " • ".join(parts), "btn": {"l": str(tot), "kind": "on"}})
+		for R in main.RCL:
+			var id: String = R["id"]
+			if id != "olta2" and int(inv[id]) > 0:
+				rows.append({"icon": id, "name": "%s ×%d" % [str(R["n"]), int(inv[id])], "desc": str(R["desc"]), "btn": {"l": "Kullan", "kind": "equip", "a": {"act": "use", "id": id}}})
+		if rows.is_empty():
+			rows.append({"icon": "bag", "name": "Çantan boş", "desc": "Balık tut, tarla ek, masada yemek yap", "btn": {"l": "—", "kind": "on"}})
+	else:
+		var home: bool = S.get("home", false)
+		for i in main.RCL.size():
+			var R: Dictionary = main.RCL[i]
+			var id: String = R["id"]
+			var nd: Dictionary = R["need"]
+			var parts := PackedStringArray()
+			for k in nd:
+				parts.append("%d %s (%d)" % [int(nd[k]), str(main.INAMES[k]), main.have(str(k))])
+			var row := {"icon": "olta" if id == "olta2" else id, "name": R["n"], "desc": " + ".join(parts)}
+			if id == "olta2" and main.rod >= 2:
+				row["btn"] = {"l": "Var", "kind": "on"}
+			else:
+				row["btn"] = {"l": "Üret" if home else "Evde", "kind": "sell", "ok": home and main.can_craft(i), "a": {"act": "craft", "i": i}}
+			rows.append(row)
 	return rows
 
 
@@ -1045,9 +1325,10 @@ func _shop(v: Vector2) -> void:
 	var S: Dictionary = main.shop
 	draw_rect(Rect2(Vector2.ZERO, v), Color(0.02, 0.04, 0.08, 0.58))
 	var rows := _shop_rows()
+	var bag: bool = S.get("mode", "") == "bag"
 	var w := minf(v.x - 20.0, 410.0)
 	var pad := 14.0
-	var rh := 58.0
+	var rh := 58.0 if rows.size() <= 6 else 48.0
 	var gap := 6.0
 	var h := 118.0 + rows.size() * (rh + gap) + 34.0
 	var x := (v.x - w) / 2.0
@@ -1063,10 +1344,18 @@ func _shop(v: Vector2) -> void:
 	DU.fc(self, pcx, pcy, 27, Color("e8c25a"))
 	DU.fc(self, pcx, pcy, 24, Color("8fd3ff"))
 	DU.fe(self, pcx, pcy + 13, 23, 11, Color("6cbf54"))
-	CD.draw(self, T * Transform2D(0.0, Vector2(pcx, pcy + 26)), {"pal": main.npcs[1].pal, "dir": PI / 2.0, "s": 1.15, "time": main.real_time, "wave": false})
-	draw_set_transform_matrix(T)
-	txt("Tolga'nın Dükkânı", Vector2(x + pad + 58, y + pad + 14), 17, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
-	txt("Ne lazımsa bende var dostum!", Vector2(x + pad + 58, y + pad + 34), 12, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
+	if bag:
+		draw_set_transform_matrix(T * Transform2D(0.0, Vector2(2, 2), 0.0, Vector2(pcx, pcy) * (1.0 - 2.0)))
+		icon("bag", pcx, pcy)
+		draw_set_transform_matrix(T)
+		var home: bool = S.get("home", false)
+		txt("Çalışma Masası" if home else "Çanta", Vector2(x + pad + 58, y + pad + 14), 17, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txt("Yemek, iksir ve olta yap" if home else "Eşyaların ve tariflerin", Vector2(x + pad + 58, y + pad + 34), 12, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
+	else:
+		CD.draw(self, T * Transform2D(0.0, Vector2(pcx, pcy + 26)), {"pal": main.npcs[1].pal, "dir": PI / 2.0, "s": 1.15, "time": main.real_time, "wave": false})
+		draw_set_transform_matrix(T)
+		txt("Tolga'nın Dükkânı", Vector2(x + pad + 58, y + pad + 14), 17, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txt("Ne lazımsa bende var dostum!", Vector2(x + pad + 58, y + pad + 34), 12, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
 	# kapat
 	var cr := Rect2(x + w - 46, y + 10, 36, 36)
 	DU.fc(self, cr.get_center().x, cr.get_center().y, 16, Color(1, 1, 1, 0.12))
@@ -1081,15 +1370,16 @@ func _shop(v: Vector2) -> void:
 	icon("coin", x + w - 54 - cw + 15, y + 28)
 	txt(coin_s, Vector2(x + w - 54 - cw + 27, y + 28), 14, Color("ffe680"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	# sekmeler
-	var tabs := ["Silahlar", "Geliştirme", "Market"]
+	var tabs := ["Eşyalar", "Üretim"] if bag else ["Silahlar", "Geliştirme", "Market", "Çiftlik"]
 	var ty := y + 70.0
-	var tw3 := (w - pad * 2.0) / 3.0
+	var tw3 := (w - pad * 2.0) / tabs.size()
+	var tfs := 14 if tw3 >= 92.0 else 12
 	DU.frr(self, x + pad, ty, w - pad * 2.0, 38, 12, Color(0, 0, 0, 0.3))
-	for i in 3:
+	for i in tabs.size():
 		var tr := Rect2(x + pad + i * tw3, ty, tw3, 38)
 		if int(S["tab"]) == i:
 			DU.frr(self, tr.position.x + 3, ty + 3, tw3 - 6, 32, 10, Color("f2c14e"))
-		txt(tabs[i], tr.get_center(), 14, Color("3a2a08") if int(S["tab"]) == i else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
+		txt(tabs[i], tr.get_center(), tfs, Color("3a2a08") if int(S["tab"]) == i else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
 		shop_boxes.append({"r": _tr(T, tr), "a": {"act": "tab", "i": i}})
 	# satırlar
 	var ry := ty + 48.0
@@ -1139,6 +1429,8 @@ func _shop(v: Vector2) -> void:
 		var mc: Color = S["msg_c"]
 		mc.a = clampf(S["msg_t"] * 2.0, 0.0, 1.0)
 		txt(str(S["msg"]), Vector2(v.x / 2.0, ry + 12), 14, mc, HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.8 * mc.a), true)
+	elif bag and int(S["tab"]) == 1 and not S.get("home", false):
+		txt("Üretmek için evine git ve Çalışma masası'nı seç", Vector2(v.x / 2.0, ry + 12), 12, Color("ffe9a8"), HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		txt("Hasar: %d  •  Kalp: %d" % [main.dmg_val(), int(main.max_hp / 2)], Vector2(v.x / 2.0, ry + 12), 12, Color(1, 1, 1, 0.5))
 	draw_set_transform(Vector2.ZERO)
@@ -1192,7 +1484,7 @@ func _pause_menu(v: Vector2) -> void:
 	pause_boxes.clear()
 	draw_rect(Rect2(Vector2.ZERO, v), Color(0.02, 0.04, 0.08, 0.58))
 	var w := minf(v.x - 32.0, 360.0)
-	var h := 538.0
+	var h := 630.0
 	var x := (v.x - w) / 2.0
 	var y := maxf(safe.position.y + 10.0, (v.y - h) / 2.0)
 	var sc := ease_back(clampf((main.real_time - main.paused_at) / 0.25, 0.0, 1.0))
@@ -1216,6 +1508,10 @@ func _pause_menu(v: Vector2) -> void:
 	cy += 46.0 + 18.0
 	txt("%s  •  %d FPS" % [main.GFX_DESC[main.gfx], int(Engine.get_frames_per_second())], Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.75))
 	cy += 22.0
+	_vol_row(Rect2(bx, cy, bw, 40), "Müzik", main.music_vol, "set_music_vol")
+	cy += 46.0
+	_vol_row(Rect2(bx, cy, bw, 40), "Efektler", main.sfx_vol, "set_sfx_vol")
+	cy += 46.0
 	_toggle(Rect2(bx, cy, bw, 46), "Görev Yönlendirme", "Hedefe ok ve işaretle yol gösterir", main.guide_on, _toggle_guide)
 	cy += 54.0
 	_toggle(Rect2(bx, cy, bw, 46), "Titreşim", "Hasar, vuruş, hazine", main.vib_on, _toggle_vib)
@@ -1226,6 +1522,37 @@ func _pause_menu(v: Vector2) -> void:
 	_big_btn(Rect2(bx, cy, hw, 46), "Harita", false, _open_map_from_pause)
 	_big_btn(Rect2(bx + hw + 10.0, cy, hw, 46), "Kaydet", false, _do_save)
 	draw_set_transform(Vector2.ZERO)
+
+
+## Ses seviyesi: 5 çubuk. Çubuğa dokun: o seviye. Yazıya dokun: sessiz / aç.
+func _vol_row(r: Rect2, label: String, v: float, setter: String) -> void:
+	DU.frr(self, r.position.x, r.position.y, r.size.x, r.size.y, 13, Color(1, 1, 1, 0.07))
+	var cy := r.position.y + r.size.y / 2.0
+	var muted := v <= 0.001
+	# hoparlör simgesi
+	var ix := r.position.x + 18.0
+	DU.fp(self, [ix - 6, cy - 3, ix - 2, cy - 3, ix + 3, cy - 7.5, ix + 3, cy + 7.5, ix - 2, cy + 3, ix - 6, cy + 3], Color(1, 1, 1, 0.4) if muted else Color.WHITE)
+	if muted:
+		draw_line(Vector2(ix + 6, cy - 4), Vector2(ix + 12, cy + 4), Color("ff7b8a"), 2.0, true)
+		draw_line(Vector2(ix + 12, cy - 4), Vector2(ix + 6, cy + 4), Color("ff7b8a"), 2.0, true)
+	else:
+		draw_arc(Vector2(ix + 3, cy), 6.5, -0.8, 0.8, 8, Color.WHITE, 1.6, true)
+	txt(label, Vector2(r.position.x + 38, cy), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	var bw := 26.0
+	var gap := 6.0
+	var total := bw * 5.0 + gap * 4.0
+	var sx := r.end.x - 12.0 - total
+	txt("%%%d" % roundi(v * 100.0), Vector2(sx - 10, cy), 12, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in 5:
+		var lv := (i + 1) / 5.0
+		var on := v >= lv - 0.01
+		var bh := 10.0 + i * 4.5
+		var bx := sx + i * (bw + gap)
+		DU.frr(self, bx, cy + 11.0 - bh, bw, bh, 3, Color("f2c14e") if on else Color(1, 1, 1, 0.16))
+		var cb := Callable(main, setter).bind(lv)
+		pause_boxes.append({"r": Rect2(bx - gap / 2.0, r.position.y, bw + gap, r.size.y), "f": cb})
+	var toggle_v := 0.7 if muted else 0.0
+	pause_boxes.append({"r": Rect2(r.position.x, r.position.y, sx - 46.0 - r.position.x, r.size.y), "f": Callable(main, setter).bind(toggle_v)})
 
 
 func _resume() -> void:
