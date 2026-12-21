@@ -5,6 +5,7 @@ extends Node2D
 ## çarpışma, ışıklar ve mini harita buradan gelir. Kalıcı durum main.dg sözlüğündedir.
 
 const DU = preload("res://du.gd")
+const I18N = preload("res://i18n.gd")
 const TILE := 32
 const ORIGIN := Vector2(40000, 40000)
 const W := 44
@@ -80,6 +81,8 @@ const ROOMS := [
 ]
 
 var main
+var depth := 1                  # mağara katı: her Muhafız zaferinde bir derinleşir
+var hit_dmg := 2
 var codes := PackedByteArray()
 var closed := PackedByteArray()
 var seen_px := PackedByteArray()
@@ -117,6 +120,8 @@ var glow
 func build() -> void:
 	position = ORIGIN
 	z_index = -10
+	depth = maxi(1, int(main.dg["depth"]))
+	hit_dmg = 2 + floori((depth - 1) / 2.0)
 	codes.resize(W * H)
 	closed.resize(W * H)
 	seen_px.resize(W * H)
@@ -196,6 +201,9 @@ func build() -> void:
 		boss.room = BOSS_ROOM
 		boss.spawn = 1.0
 		boss.t = 0.0
+		boss.hp = roundi(150.0 * (1.0 + 0.5 * (depth - 1)) * (1.0 + (main.lvl - 1) * 0.03))
+		boss.max_hp = boss.hp
+		boss.sp *= minf(1.5, 1.0 + 0.05 * (depth - 1))
 	explored = Image.create(W * 4, H * 4, false, Image.FORMAT_RGBA8)
 	explored.fill(Color(0, 0, 0, 0))
 	mini_tex = ImageTexture.create_from_image(explored)
@@ -494,15 +502,28 @@ func _start_fight(r: int) -> void:
 	main.shake = maxf(main.shake, 4.0)
 	main.haptic(30)
 	var list: Array = []
-	for d in ROOMS[r]["en"]:
+	var spawns: Array = (ROOMS[r]["en"] as Array).duplicate()
+	var rr: Rect2i = ROOMS[r]["r"]
+	for x in floori((depth - 1) / 2.0):
+		var src: Array = spawns[randi() % spawns.size()]
+		for tries in 20:
+			var tt := Vector2i(randi_range(rr.position.x + 1, rr.end.x - 2), randi_range(rr.position.y + 1, rr.end.y - 2))
+			if code(tt.x, tt.y) == 2:
+				spawns.append([src[0], tt.x, tt.y])
+				break
+	var hm: float = 1.7 * (1.0 + 0.45 * (depth - 1)) * (1.0 + (main.lvl - 1) * 0.05)
+	for d in spawns:
 		var tp := Vector2i(int(d[1]), int(d[2]))
 		var e = main._make_enemy(str(d[0]), wc(tp) + Vector2(0, 6))
 		e.dung = true
 		e.room = r
 		e.sight = 900.0
-		e.hp = roundi(e.hp * 1.7)
+		e.hp = roundi(e.hp * hm)
+		e.atk += floori((depth - 1) / 3.0)
+		e.coin_mul = 1.5 + 0.3 * (depth - 1)
+		if depth >= 2 and randf() < minf(0.4, 0.1 * (depth - 1)):
+			main.make_elite(e)
 		e.max_hp = e.hp
-		e.coin_mul = 1.5
 		list.append(e)
 		main.fx.burst(e.position + Vector2(0, -10), Color(0.62, 0.5, 0.95), 10, 110.0)
 		main.ground_fx.ring(e.position, 26.0, Color(0.7, 0.55, 1.0), 0.5, 2.0)
@@ -513,6 +534,7 @@ func _start_fight(r: int) -> void:
 func _clear_room(r: int) -> void:
 	room_state[r] = "clear"
 	room_en[r] = []
+	main.add_xp(20 * depth)
 	_set_doors(r, false)
 	main.snd.play("kapi", null, -3.0, 0.05)
 	main.toast("Kapılar açıldı")
@@ -563,6 +585,7 @@ func open_chest(k: String) -> void:
 	var pos: Vector2 = c.position + Vector2(0, -8)
 	c.open_chest()
 	chests.erase(k)
+	main.add_xp(40)
 	main.snd.play("sandik")
 	main.fx.burst(pos, Color("ffd34d"), 26, 160.0)
 	main.fx.sparks(pos + Vector2(0, -6), 16)
@@ -807,7 +830,7 @@ func _impact(h: Dictionary) -> void:
 			main.fx.dust(p + Vector2(randf_range(-r, r) * 0.8, randf_range(-r, r) * 0.5), Color(0.62, 0.58, 0.52, 0.8), 1)
 		main.fx.burst(p, Color("8d8f94"), 12, 160.0)
 		if pp.distance_to(p) < r + 4.0:
-			main.hurt_player(2, p)
+			main.hurt_player(hit_dmg, p)
 	else:
 		main.snd.play("tas_dusus", p, 0.0, 0.1)
 		main.shake = maxf(main.shake, 5.0)
@@ -815,7 +838,7 @@ func _impact(h: Dictionary) -> void:
 		main.fx.burst(p + Vector2(0, -6), Color("8d8f94"), 14, 150.0)
 		main.fx.dust(p, Color(0.62, 0.58, 0.52, 0.8), 6)
 		if pp.distance_to(p) < r:
-			main.hurt_player(2, p)
+			main.hurt_player(hit_dmg, p)
 
 
 func boss_down(e) -> void:
@@ -838,21 +861,32 @@ func _boss_finish() -> void:
 	boss = null
 	var bp := boss_last
 	main.dg["boss"] = true
+	main.dg["kills"] = int(main.dg["kills"]) + 1
+	main.dg["depth"] = depth + 1
 	room_state[BOSS_ROOM] = "clear"
 	_set_doors(BOSS_ROOM, false)
 	_open_portal()
+	var per := 2 + (depth - 1)
 	for i in 30:
-		main._drop("coin", bp, 2)
+		main._drop("coin", bp, per)
 	main._drop("heart", bp, 1)
-	main.max_hp += 2
+	var gain := ""
+	if depth == 1:
+		main.max_hp += 2
+		main.bonus += 1
+		gain = "+1 kalp  •  +1 güç"
+	elif depth % 2 == 1:
+		main.bonus += 1
+		gain = "+1 güç"
+	else:
+		main.max_hp = mini(main.max_hp + 2, 80)
+		gain = "+1 kalp"
 	main.hp = main.max_hp
-	main.bonus += 1
 	main.fx.burst(bp + Vector2(0, -30), Color("ffd34d"), 40, 220.0)
 	main.ground_fx.ring(bp, 120.0, Color(1, 0.86, 0.35), 0.9, 5.0)
-	main.hud.show_banner("MUHAFIZ YENİLDİ!", "+1 kalp  •  +1 güç  •  60 altın")
+	main.hud.show_banner("MUHAFIZ YENİLDİ!", I18N.t(gain) + "  •  " + I18N.t("%d altın" % (30 * per)) + "  •  " + I18N.t("Sıradaki: Kat %d" % (depth + 1)))
 	main.snd.play("zafer", null, 0.0, 0.0)
-	if main.qi < main.QL.size() and str(main.QL[main.qi]["kind"]) == "boss":
-		main.qc = 1.0
+	main.on_boss_killed()
 	main.save_game()
 
 

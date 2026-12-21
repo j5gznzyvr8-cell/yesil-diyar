@@ -176,6 +176,7 @@ class Enemy:
 	var target := Vector2.ZERO
 	# zindan ve boss
 	var dung := false
+	var elite := false
 	var room := -1
 	var mode := ""
 	var mt := 0.0
@@ -204,12 +205,19 @@ class Enemy:
 				var s := maxf(0.02, 1.0 + (c1 + 1.0) * pow(spawn - 1.0, 3.0) + c1 * pow(spawn - 1.0, 2.0))
 				scale = Vector2(s, s)
 		else:
-			scale = Vector2.ONE
+			scale = Vector2.ONE * (1.25 if elite else 1.0)
 			modulate.a = fade
 		queue_redraw()
 
 	func _draw() -> void:
 		var fl := flash > 0.0 or dying >= 0.0
+		if elite and dying < 0.0:
+			var gp := 0.5 + 0.5 * sin(t * 4.0)
+			DU.fe(self, 0, 1, r + 9.0, (r + 9.0) * 0.38, Color(1, 0.8, 0.2, 0.22 + 0.12 * gp))
+			draw_polyline(DU.ell(0, 1, r + 7.0 + gp * 2.0, (r + 7.0) * 0.38), Color(1, 0.86, 0.3, 0.8), 1.6, true)
+			for k in 3:
+				var a := t * 2.0 + k * TAU / 3.0
+				DU.fc(self, cos(a) * (r + 6.0), -r - 8.0 + sin(a * 1.3) * 6.0, 1.6, Color(1, 0.92, 0.5, 0.9))
 		if type == "slime":
 			var hop := 0.0 if sub else maxf(0.0, sin(t * 7.0))
 			var y := -hop * 8.0
@@ -284,7 +292,7 @@ class Enemy:
 			var w := r * 2.0 + 8.0
 			var yy := -52.0 if type == "golem" else (-36.0 if type == "shadow" else (-42.0 if type == "bat" else -(r * 2.0 + 12.0)))
 			DU.frr(self, -w / 2.0 - 1.5, yy - 1.5, w + 3.0, 7, 3.5, DU.OUT)
-			DU.frr(self, -w / 2.0, yy, maxf(2.0, w * hp / max_hp), 4, 2, Color("ff5b6b"))
+			DU.frr(self, -w / 2.0, yy, maxf(2.0, w * hp / max_hp), 4, 2, Color("ffc933") if elite else Color("ff5b6b"))
 
 
 	func _draw_bat(fl: bool) -> void:

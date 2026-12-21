@@ -9,6 +9,8 @@ const MapS = preload("res://map.gd")
 const DG = preload("res://dungeon.gd")
 const FI = preload("res://fishing.gd")
 const FA = preload("res://farm.gd")
+const I18N = preload("res://i18n.gd")
+const PG = preload("res://prog.gd")
 const MINI_SPAN := 106.0
 
 var main
@@ -37,6 +39,10 @@ var confetti: Array = []
 var map_view
 var map_marks
 var tip_rect := Rect2()
+var pause_page := "main"
+var ach_page := 0
+var ach_pops: Array = []
+var banner_q: Array = []
 
 
 func _ready() -> void:
@@ -232,6 +238,7 @@ func _process(dt: float) -> void:
 
 # ------------------------------------------------------------ çizim yardımcıları
 func txt(s: String, p: Vector2, size: int, col: Color, align: int = HORIZONTAL_ALIGNMENT_CENTER, outline: int = 0, ocol: Color = Color(0.08, 0.06, 0.12, 0.8), b: bool = false, ci: CanvasItem = null) -> void:
+	s = I18N.t(s)
 	var c: CanvasItem = self if ci == null else ci
 	var f: Font = bold if b else font
 	var w := 900.0
@@ -242,7 +249,7 @@ func txt(s: String, p: Vector2, size: int, col: Color, align: int = HORIZONTAL_A
 
 
 func tw(s: String, size: int, b: bool = false) -> float:
-	return (bold if b else font).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	return (bold if b else font).get_string_size(I18N.t(s), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
 
 func panel(x: float, y: float, w: float, h: float, r: float = 14.0, ci: CanvasItem = null) -> void:
@@ -391,6 +398,7 @@ func icon(k: String, x: float, y: float, ci: CanvasItem = null) -> void:
 
 
 func _wrap(s: String, max_w: float, size: int) -> PackedStringArray:
+	s = I18N.t(s)
 	var out := PackedStringArray()
 	for para in s.split("\n"):
 		if para == "":
@@ -409,6 +417,7 @@ func _wrap(s: String, max_w: float, size: int) -> PackedStringArray:
 
 
 func fit(s: String, max_w: float, size: int, b: bool = false) -> String:
+	s = I18N.t(s)
 	if tw(s, size, b) <= max_w:
 		return s
 	var t := s
@@ -425,6 +434,10 @@ func fly(kind: String, from: Vector2) -> void:
 
 
 func show_banner(title: String, sub: String) -> void:
+	if banner != null and float(banner["t"]) < 2.6:
+		if banner_q.size() < 4:
+			banner_q.append([title, sub])
+		return
 	banner = {"title": title, "sub": sub, "t": 0.0}
 	var cols := [Color("ffd34d"), Color("ff6b8a"), Color("6fd3ff"), Color("7fe07a"), Color("c38bff")]
 	var v := vp()
@@ -459,14 +472,24 @@ func _draw() -> void:
 	# kalpler
 	var hearts := int(main.max_hp / 2)
 	var low: bool = main.hp <= 2
-	for i in hearts:
-		var f := clampf((main.hp - i * 2) / 2.0, 0.0, 1.0)
-		var s := 21.0
-		if low and f > 0.0:
-			s *= 1.0 + maxf(0.0, sin(main.real_time * 8.0)) * 0.12
-		heart(L + 12 + (i % 8) * 26, T + floorf(i / 8.0) * 25 - (s - 21.0) / 2.0, s, f)
+	if hearts <= 10:
+		for i in hearts:
+			var f := clampf((main.hp - i * 2) / 2.0, 0.0, 1.0)
+			var s := 21.0
+			if low and f > 0.0:
+				s *= 1.0 + maxf(0.0, sin(main.real_time * 8.0)) * 0.12
+			heart(L + 12 + (i % 8) * 26, T + floorf(i / 8.0) * 25 - (s - 21.0) / 2.0, s, f)
+	else:
+		# çok kalp: tek kalp simgesi ve can çubuğu
+		var hf := clampf(float(main.hp) / float(main.max_hp), 0.0, 1.0)
+		heart(L + 12, T, 22.0, 1.0 if hf > 0.0 else 0.0)
+		var bw := 150.0
+		DU.frr(self, L + 28, T - 7, bw, 14, 7, DU.OUT)
+		DU.frr(self, L + 30, T - 5, bw - 4, 10, 5, Color(0.3, 0.08, 0.1))
+		DU.frr(self, L + 30, T - 5, maxf(8.0, (bw - 4) * hf), 10, 5, Color("ff5b6b"))
+		txt("%d/%d" % [main.hp, main.max_hp], Vector2(L + 28 + bw + 8, T), 12, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	# envanter
-	var iy := T + 30.0 + floorf((hearts - 1) / 8.0) * 25.0
+	var iy := T + 30.0 + (floorf((hearts - 1) / 8.0) * 25.0 if hearts <= 10 else 0.0)
 	var ix := L
 	for k in ["coin", "wood", "stone", "berry", "gel"]:
 		var val: int = main.inv[k]
@@ -508,10 +531,11 @@ func _draw() -> void:
 		DU.fc(self, ix2, iy2, 4.5, Color("ffd34d"))
 	txt(main.clock_text(), Vector2(c.x - 24, iy2), 13, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	txt("Gün %d" % main.day_num(), Vector2(c.x + 46, iy2), 10, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_RIGHT)
+	_level_panel(c.x - 50, mr.end.y + 40)
 	if main.in_dungeon and main.dg["key"] and not main.dg["door"]:
-		panel(c.x - 50, mr.end.y + 40, 100, 26, 13)
-		icon("key", c.x - 30, mr.end.y + 53)
-		txt("Anahtar", Vector2(c.x - 14, mr.end.y + 53), 12, Color("ffe680"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		panel(c.x - 50, mr.end.y + 72, 100, 26, 13)
+		icon("key", c.x - 30, mr.end.y + 85)
+		txt("Anahtar", Vector2(c.x - 14, mr.end.y + 85), 12, Color("ffe680"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	# bölge bildirimi
 	if main.toast_t > 0.0:
 		var a2 := clampf(minf(main.toast_t, 2.6 - main.toast_t) * 3.0, 0.0, 1.0)
@@ -534,6 +558,7 @@ func _draw() -> void:
 		txt("%d FPS" % fps, Vector2(v.x / 2.0, safe.position.y + 10.0), 12, fc, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.8), true)
 	_flyers(dt)
 	_banner(v, dt)
+	_ach_pop(v, dt)
 	if not overlay_open():
 		_boss_bar(v)
 		_fishing_hud(v)
@@ -637,6 +662,51 @@ func _fishing_hud(v: Vector2) -> void:
 		txt("+1  •  %d altın değer" % int(FD["price"]), Vector2(v.x / 2.0 - 22, y + 12), 11, Color("ffe680"), HORIZONTAL_ALIGNMENT_LEFT)
 
 
+func ach_show(n: String) -> void:
+	ach_pops.append({"n": n, "t": 0.0})
+
+
+func _ach_pop(v: Vector2, dt: float) -> void:
+	if ach_pops.is_empty():
+		return
+	var P: Dictionary = ach_pops[0]
+	P["t"] = float(P["t"]) + dt
+	var t: float = P["t"]
+	if t > 3.4:
+		ach_pops.pop_front()
+		return
+	var k := clampf(minf(t * 5.0, (3.4 - t) * 4.0), 0.0, 1.0)
+	var w := minf(v.x - 40.0, 300.0)
+	var x := (v.x - w) / 2.0
+	var y := safe.position.y + 6.0 - (1.0 - k) * 70.0
+	panel(x, y, w, 50, 14)
+	DU.frr(self, x, y, w, 50, 14, Color(1, 0.8, 0.2, 0.12))
+	_trophy(x + 26, y + 25)
+	txt("BAŞARIM AÇILDI", Vector2(x + 50, y + 15), 10, Color("ffc933"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	txt(fit(str(P["n"]), w - 110.0, 15, true), Vector2(x + 50, y + 34), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	txt("+25", Vector2(x + w - 30, y + 25), 13, Color("ffe680"), HORIZONTAL_ALIGNMENT_RIGHT, 0, Color.BLACK, true)
+	icon("coin", x + w - 18, y + 25)
+
+
+func _trophy(x: float, y: float, on: bool = true) -> void:
+	var g := Color("ffc933") if on else Color(1, 1, 1, 0.25)
+	var o := DU.OUT if on else Color(0, 0, 0, 0.3)
+	DU.shapes(self, [["p", DU.v2([x - 9, y - 11, x + 9, y - 11, x + 7, y - 1, x + 2, y + 3, x - 2, y + 3, x - 7, y - 1]), g],
+		["r", x - 2, y + 2, 4, 5, 1, g], ["r", x - 7, y + 7, 14, 4, 1.5, g]], 1.8, o)
+	draw_arc(Vector2(x - 9, y - 6), 4.0, PI * 0.5, PI * 1.5, 8, o, 1.6)
+	draw_arc(Vector2(x + 9, y - 6), 4.0, -PI * 0.5, PI * 0.5, 8, o, 1.6)
+
+
+## Saatin altında seviye ve XP çubuğu
+func _level_panel(x: float, y: float) -> void:
+	panel(x, y, 100, 26, 13)
+	var l: int = main.lvl
+	txt("Sv %d" % l, Vector2(x + 10, y + 13), 12, Color("9ff7ff"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	var f := 1.0 if l >= PG.MAX_LVL else clampf(float(main.xp) / float(PG.need(l)), 0.0, 1.0)
+	DU.frr(self, x + 48, y + 10, 44, 6, 3, Color(1, 1, 1, 0.15))
+	DU.frr(self, x + 48, y + 10, maxf(4.0, 44.0 * f), 6, 3, Color("5fe0ff"))
+
+
 func _trans(v: Vector2) -> void:
 	var t: float = main.trans["t"]
 	var a := t / 0.42 if t < 0.42 else (1.0 if t < 0.62 else 1.0 - (t - 0.62) / 0.43)
@@ -651,7 +721,7 @@ func _boss_bar(v: Vector2) -> void:
 	var w := minf(v.x - 40.0, 320.0)
 	var x := v.x / 2.0 - w / 2.0
 	var y := minf(safe.end.y, v.y) - 228.0
-	txt("KADİM MUHAFIZ", Vector2(v.x / 2.0, y - 11), 13, Color("ffd25e"), HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.85), true)
+	txt(I18N.t("KADİM MUHAFIZ") + " · " + I18N.t("KAT %d" % int(D.depth)), Vector2(v.x / 2.0, y - 11), 13, Color("ffd25e"), HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.85), true)
 	DU.frr(self, x - 3, y - 3, w + 6, 16, 8, DU.OUT)
 	DU.frr(self, x, y, w, 10, 5, Color(0.28, 0.1, 0.13))
 	var f := clampf(float(b.hp) / float(b.max_hp), 0.0, 1.0)
@@ -725,6 +795,7 @@ func _title(v: Vector2) -> void:
 	txt("GRAFİK KALİTESİ", Vector2(v.x / 2.0, gy), 11, Color("ffc933"), HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0, 0, 0, 0.5), true)
 	_gfx_seg(Rect2(x, gy + 12, w, 42), title_boxes)
 	txt("İpucu: Ekranın soluyla yürü, sağdaki düğmelerle vur ve etkileş.", Vector2(v.x / 2.0, gy + 78), 11, Color(1, 1, 1, 0.55))
+	_lang_seg(Rect2(v.x - 14 - 116, safe.position.y + 12, 116, 34), title_boxes)
 
 
 func _tbtn(r: Rect2, label: String, c1: Color, c2: Color, f: Callable) -> void:
@@ -774,15 +845,22 @@ func _gfx_seg(r: Rect2, boxes: Array) -> void:
 
 # ------------------------------------------------------------ görev kutusu ve yönlendirme
 func _quest_box(L: float, iy: float, v: Vector2) -> void:
-	if main.qi >= main.QL.size():
-		return
-	var q: Dictionary = main.QL[main.qi]
+	var q: Dictionary = main.cq()
+	var story: bool = main.qi < main.QL.size()
 	var is_ready: bool = main.quest_ready()
 	var w := minf(244.0, v.x - L - 150.0)
 	panel(L, iy, w, 52, 12)
 	DU.frr(self, L, iy + 8, 3.5, 36, 2, Color("3fbf5f") if is_ready else Color("ffc933"))
-	txt("GÖREV", Vector2(L + 12, iy + 14), 10, Color("ffc933"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
-	txt(fit(str(q["t"]), w - 70.0, 12, true), Vector2(L + 56, iy + 14), 12, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	if main.all_done():
+		panel(L, iy, w, 52, 12)
+		DU.frr(self, L, iy + 8, 3.5, 36, 2, Color("9ff7ff"))
+		txt("SERBEST OYUN", Vector2(L + 12, iy + 14), 10, Color("9ff7ff"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txt("100/100 görev tamamlandı", Vector2(L + 12, iy + 35), 12, Color("6ff08a"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		return
+	var lab := I18N.t("GÖREV" if story else "İLAN") + " " + str(main.quest_no())
+	txt(lab, Vector2(L + 12, iy + 14), 10, Color("ffc933") if story else Color("9ff7ff"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	var lw := tw(lab, 10, true) + 18.0
+	txt(fit(str(q["t"]).replace("İlan: ", ""), w - lw - 14.0, 12, true), Vector2(L + 12 + lw, iy + 14), 12, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	if is_ready:
 		draw_polyline(PackedVector2Array([Vector2(L + 13, iy + 35), Vector2(L + 16.5, iy + 38.5), Vector2(L + 22, iy + 31)]), Color("6ff08a"), 2.4, true)
 		txt("Muhtar Arda'ya dön", Vector2(L + 28, iy + 35), 12, Color("6ff08a"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
@@ -940,7 +1018,8 @@ func _dg_minimap(r: Rect2) -> void:
 	fr.append(fr[0])
 	draw_polyline(fr, DU.OUT, 4.0, true)
 	draw_polyline(fr, Color("9a8a70"), 2.2, true)
-	txt("Mağara", Vector2(c.x, my + ms - 9), 10, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.85), true)
+	var dep: int = D.depth if D != null else 1
+	txt(I18N.t("Mağara") + " · " + I18N.t("Kat %d" % dep), Vector2(c.x, my + ms - 9), 10, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.85), true)
 
 
 # ------------------------------------------------------------ büyük harita
@@ -1017,7 +1096,7 @@ class MapMarks:
 		draw_polyline(fr, Color("2b1a0e"), 5.0, true)
 		draw_polyline(fr, Color("c9a45a"), 2.5, true)
 		H.txt("HARİTA", Vector2(v.x / 2.0, sf.position.y + 30), 22, Color("ffd25e"), HORIZONTAL_ALIGNMENT_CENTER, 5, Color(0.08, 0.06, 0.12, 0.9), true, self)
-		H.txt("Gün %d  •  %s" % [M.day_num(), M.clock_text()], Vector2(v.x / 2.0, sf.position.y + 50), 11, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, false, self)
+		H.txt(I18N.t("Gün %d" % M.day_num()) + "  •  " + M.clock_text(), Vector2(v.x / 2.0, sf.position.y + 50), 11, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, false, self)
 		if not M.map.ready:
 			H.txt("Harita hazırlanıyor…", r.get_center(), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 4, Color.BLACK, false, self)
 		else:
@@ -1026,7 +1105,17 @@ class MapMarks:
 			if r.has_point(vc):
 				DU.shapes(self, [["p", DU.v2([vc.x - 7, vc.y, vc.x, vc.y - 7, vc.x + 7, vc.y]), Color("c4513f")], ["r", vc.x - 5, vc.y, 10, 7, 1, Color("f3e5c8")]], 2.0)
 				H.txt("Köy", vc + Vector2(0, 16), 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.85), true, self)
-			var q_cave: bool = M.qi < M.QL.size() and str(M.QL[M.qi]["kind"]) == "boss"
+			var q_cave: bool = M.cq_kind() == "boss"
+			if M.cq_kind() == "go":
+				var gp: Vector2 = M.bounty_target()
+				if gp != Vector2.INF:
+					var gs: Vector2 = H.map_to_screen(M.map.to_px(gp))
+					if r.has_point(gs):
+						draw_line(gs + Vector2(-7, -7), gs + Vector2(7, 7), DU.OUT, 6.0, true)
+						draw_line(gs + Vector2(7, -7), gs + Vector2(-7, 7), DU.OUT, 6.0, true)
+						draw_line(gs + Vector2(-7, -7), gs + Vector2(7, 7), Color("ff4d4d"), 3.5, true)
+						draw_line(gs + Vector2(7, -7), gs + Vector2(-7, 7), Color("ff4d4d"), 3.5, true)
+						H.txt("İlan", gs + Vector2(0, 16), 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.85), true, self)
 			if M.map.seen(M.world.cave) or q_cave:
 				var cc: Vector2 = H.map_to_screen(M.map.to_px(M.world.cave))
 				if r.has_point(cc):
@@ -1120,6 +1209,9 @@ func _banner(v: Vector2, dt: float) -> void:
 	var t: float = banner["t"]
 	if t > 3.2:
 		banner = null
+		if not banner_q.is_empty():
+			var nx: Array = banner_q.pop_front()
+			show_banner(str(nx[0]), str(nx[1]))
 		return
 	var a := clampf(minf(t * 4.0, (3.2 - t) * 3.0), 0.0, 1.0)
 	var sc := ease_back(clampf(t / 0.35, 0.0, 1.0))
@@ -1250,7 +1342,7 @@ func _shop_rows() -> Array:
 				var cdv: float = wp["cd"]
 				var spd := "Hızlı" if cdv <= 0.31 else ("Normal" if cdv <= 0.4 else "Yavaş")
 				var note: String = main.WNOTE[i]
-				var row := {"icon": "w", "i": i, "name": wp["name"], "desc": "%d hasar • %s%s" % [wp["dmg"], spd, (" • " + note) if note != "" else ""]}
+				var row := {"icon": "w", "i": i, "name": wp["name"], "desc": I18N.t("%d hasar" % wp["dmg"]) + " • " + I18N.t(spd) + ((" • " + I18N.t(note)) if note != "" else "")}
 				if main.weapon_i == i:
 					row["btn"] = {"l": "Elinde", "kind": "on"}
 				elif main.owned[i]:
@@ -1319,7 +1411,7 @@ func _bag_rows() -> Array:
 		for f in FI.ORDER:
 			var n: int = inv["fish_" + str(f)]
 			if n > 0:
-				parts.append("%s %d" % [str(FI.FISH[f]["n"]), n])
+				parts.append(I18N.t("%s %d" % [str(FI.FISH[f]["n"]), n]))
 				tot += n
 		if tot > 0:
 			rows.append({"icon": "fish_sazan", "name": "Balıklar", "desc": " • ".join(parts), "btn": {"l": str(tot), "kind": "on"}})
@@ -1328,7 +1420,7 @@ func _bag_rows() -> Array:
 		for c in FA.CORDER:
 			var n2: int = inv[c]
 			if n2 > 0:
-				parts.append("%s %d" % [str(FA.CROPS[c]["n"]), n2])
+				parts.append(I18N.t("%s %d" % [str(FA.CROPS[c]["n"]), n2]))
 				tot += n2
 		if tot > 0:
 			rows.append({"icon": "havuc", "name": "Hasat", "desc": " • ".join(parts), "btn": {"l": str(tot), "kind": "on"}})
@@ -1337,7 +1429,7 @@ func _bag_rows() -> Array:
 		for c in FA.CORDER:
 			var n3: int = inv["seed_" + str(c)]
 			if n3 > 0:
-				parts.append("%s %d" % [str(FA.CROPS[c]["n"]), n3])
+				parts.append(I18N.t("%s %d" % [str(FA.CROPS[c]["n"]), n3]))
 				tot += n3
 		if tot > 0:
 			rows.append({"icon": "seed_havuc", "name": "Tohumlar", "desc": " • ".join(parts), "btn": {"l": str(tot), "kind": "on"}})
@@ -1355,7 +1447,7 @@ func _bag_rows() -> Array:
 			var nd: Dictionary = R["need"]
 			var parts := PackedStringArray()
 			for k in nd:
-				parts.append("%d %s (%d)" % [int(nd[k]), str(main.INAMES[k]), main.have(str(k))])
+				parts.append(I18N.t("%d %s (%d)" % [int(nd[k]), str(main.INAMES[k]), main.have(str(k))]))
 			var row := {"icon": "olta" if id == "olta2" else id, "name": R["n"], "desc": " + ".join(parts)}
 			if id == "olta2" and main.rod >= 2:
 				row["btn"] = {"l": "Var", "kind": "on"}
@@ -1535,7 +1627,10 @@ func _sleep(v: Vector2) -> void:
 		txt("Gün %d" % main.day_num() if done else "İyi uykular…", Vector2(v.x / 2.0, v.y / 2.0 + 30), 19, Color(0.91, 0.93, 1.0, al), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
 		var gains: Array = main.sleep_fx["gains"]
 		if done and gains.size() > 0:
-			txt("  •  ".join(PackedStringArray(gains)), Vector2(v.x / 2.0, v.y / 2.0 + 58), 14, Color(1, 0.82, 0.37, al), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
+			var gl := PackedStringArray()
+			for g in gains:
+				gl.append(I18N.t(str(g)))
+			txt("  •  ".join(gl), Vector2(v.x / 2.0, v.y / 2.0 + 58), 14, Color(1, 0.82, 0.37, al), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
 
 
 # ------------------------------------------------------------ duraklatma
@@ -1562,45 +1657,163 @@ func _big_btn(r: Rect2, label: String, primary: bool, f: Callable) -> void:
 func _pause_menu(v: Vector2) -> void:
 	pause_boxes.clear()
 	draw_rect(Rect2(Vector2.ZERO, v), Color(0.02, 0.04, 0.08, 0.58))
+	match pause_page:
+		"settings":
+			_pause_settings(v)
+		"ach":
+			_pause_ach(v)
+		"about":
+			_pause_about(v)
+		_:
+			_pause_main(v)
+
+
+func _go_page(p: String) -> void:
+	pause_page = p
+	ach_page = 0
+
+
+func _page_begin(v: Vector2, h: float) -> Vector4:
 	var w := minf(v.x - 32.0, 360.0)
-	var h := 630.0
+	h = minf(h, v.y - safe.position.y - 20.0)
 	var x := (v.x - w) / 2.0
 	var y := maxf(safe.position.y + 10.0, (v.y - h) / 2.0)
 	var sc := ease_back(clampf((main.real_time - main.paused_at) / 0.25, 0.0, 1.0))
 	var pivot := Vector2(v.x / 2.0, y + h / 2.0)
 	draw_set_transform(pivot * (1.0 - sc), 0.0, Vector2(sc, sc))
 	big_panel(x, y, w, h)
-	var pad := 20.0
-	var bx := x + pad
-	var bw := w - pad * 2.0
-	var cy := y + pad + 14.0
+	return Vector4(x, y, w, h)
+
+
+func _pause_main(v: Vector2) -> void:
+	var R := _page_begin(v, 470.0)
+	var bx := R.x + 20.0
+	var bw := R.z - 40.0
+	var cy := R.y + 34.0
 	txt("Duraklatıldı", Vector2(v.x / 2.0, cy), 24, Color("ffd25e"), HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.8), true)
-	cy += 26.0
-	var qtxt := "Görev %d/%d" % [mini(main.qi + 1, main.QL.size()), main.QL.size()]
-	txt("Gün %d  •  %s  •  %d altın  •  %s" % [main.day_num(), qtxt, main.inv["coin"], main.clock_text()], Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.72))
-	cy += 20.0
-	_big_btn(Rect2(bx, cy, bw, 52), "Devam Et", true, _resume)
-	cy += 52.0 + 24.0
-	txt("GRAFİK KALİTESİ", Vector2(v.x / 2.0, cy), 12, Color("ffc933"), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
-	cy += 12.0
-	_gfx_seg(Rect2(bx, cy, bw, 46), pause_boxes)
-	cy += 46.0 + 18.0
-	txt("%s  •  %d FPS" % [main.GFX_DESC[main.gfx], int(Engine.get_frames_per_second())], Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.75))
+	cy += 28.0
+	txt(I18N.t("Gün %d" % main.day_num()) + "  •  " + I18N.t("Seviye %d" % main.lvl) + "  •  " + I18N.t("%d altın" % main.inv["coin"]) + "  •  " + main.clock_text(), Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.72))
+	cy += 18.0
+	var qt := I18N.t("Görev %d/%d" % [main.quest_no(), main.quest_total()])
+	if main.qi >= main.QL.size():
+		qt += "  •  " + I18N.t("Köy seviyesi %d" % main.village_lv()) + "  •  " + I18N.t("Mağara katı %d" % int(main.dg["depth"]))
+	txt(qt, Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.6))
 	cy += 22.0
-	_vol_row(Rect2(bx, cy, bw, 40), "Müzik", main.music_vol, "set_music_vol")
-	cy += 46.0
-	_vol_row(Rect2(bx, cy, bw, 40), "Efektler", main.sfx_vol, "set_sfx_vol")
-	cy += 46.0
-	_toggle(Rect2(bx, cy, bw, 46), "Görev Yönlendirme", "Hedefe ok ve işaretle yol gösterir", main.guide_on, _toggle_guide)
-	cy += 54.0
-	_toggle(Rect2(bx, cy, bw, 46), "Titreşim", "Hasar, vuruş, hazine", main.vib_on, _toggle_vib)
-	cy += 54.0
-	_toggle(Rect2(bx, cy, bw, 46), "FPS Göster", "Ekranın üstünde kare hızı", main.show_fps, _toggle_fps)
+	_big_btn(Rect2(bx, cy, bw, 52), "Devam Et", true, _resume)
 	cy += 62.0
 	var hw := (bw - 10.0) / 2.0
 	_big_btn(Rect2(bx, cy, hw, 46), "Harita", false, _open_map_from_pause)
 	_big_btn(Rect2(bx + hw + 10.0, cy, hw, 46), "Kaydet", false, _do_save)
+	cy += 56.0
+	_big_btn(Rect2(bx, cy, bw, 46), "Ayarlar", false, _go_page.bind("settings"))
+	cy += 56.0
+	_big_btn(Rect2(bx, cy, bw, 46), I18N.t("Başarımlar") + "  (%d/%d)" % [main.ach_count(), main.ACHL.size()], false, _go_page.bind("ach"))
+	cy += 56.0
+	_big_btn(Rect2(bx, cy, bw, 46), "Hakkında", false, _go_page.bind("about"))
 	draw_set_transform(Vector2.ZERO)
+
+
+func _pause_settings(v: Vector2) -> void:
+	var R := _page_begin(v, 700.0)
+	var bx := R.x + 20.0
+	var bw := R.z - 40.0
+	var cy := R.y + 32.0
+	txt("Ayarlar", Vector2(v.x / 2.0, cy), 22, Color("ffd25e"), HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.8), true)
+	cy += 26.0
+	txt("GRAFİK KALİTESİ", Vector2(v.x / 2.0, cy), 12, Color("ffc933"), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
+	cy += 12.0
+	_gfx_seg(Rect2(bx, cy, bw, 44), pause_boxes)
+	cy += 44.0 + 16.0
+	txt(I18N.t(main.GFX_DESC[main.gfx]) + "  •  %d FPS" % int(Engine.get_frames_per_second()), Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.75))
+	cy += 18.0
+	_vol_row(Rect2(bx, cy, bw, 40), "Müzik", main.music_vol, "set_music_vol")
+	cy += 46.0
+	_vol_row(Rect2(bx, cy, bw, 40), "Efektler", main.sfx_vol, "set_sfx_vol")
+	cy += 46.0
+	_toggle(Rect2(bx, cy, bw, 46), "Pil Tasarrufu", "Saniyede 30 kare: daha az ısınır", main.battery, func(): main.set_battery(not main.battery))
+	cy += 52.0
+	_toggle(Rect2(bx, cy, bw, 46), "Görev Yönlendirme", "Hedefe ok ve işaretle yol gösterir", main.guide_on, _toggle_guide)
+	cy += 52.0
+	_toggle(Rect2(bx, cy, bw, 46), "Titreşim", "Hasar, vuruş, hazine", main.vib_on, _toggle_vib)
+	cy += 52.0
+	_toggle(Rect2(bx, cy, bw, 46), "FPS Göster", "Ekranın üstünde kare hızı", main.show_fps, _toggle_fps)
+	cy += 56.0
+	txt("DİL / LANGUAGE", Vector2(v.x / 2.0, cy), 12, Color("ffc933"), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
+	cy += 12.0
+	_lang_seg(Rect2(bx, cy, bw, 42), pause_boxes)
+	cy += 52.0
+	_big_btn(Rect2(bx, cy, bw, 44), "Geri", false, _go_page.bind("main"))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _pause_ach(v: Vector2) -> void:
+	var per := 8
+	var L: Array = main.ACHL
+	var pages := ceili(L.size() / float(per))
+	ach_page = clampi(ach_page, 0, pages - 1)
+	var R := _page_begin(v, 96.0 + per * 50.0 + 112.0)
+	var bx := R.x + 16.0
+	var bw := R.z - 32.0
+	var cy := R.y + 32.0
+	txt("Başarımlar", Vector2(v.x / 2.0, cy), 22, Color("ffd25e"), HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.8), true)
+	cy += 24.0
+	txt("%d/%d" % [main.ach_count(), L.size()], Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.6))
+	cy += 16.0
+	for i in range(ach_page * per, mini(L.size(), ach_page * per + per)):
+		var A_: Dictionary = L[i]
+		var on: bool = main.ach.has(str(A_["id"]))
+		DU.frr(self, bx, cy, bw, 44, 12, Color(1, 0.8, 0.2, 0.12) if on else Color(1, 1, 1, 0.05))
+		_trophy(bx + 22, cy + 22, on)
+		txt(fit(str(A_["n"]), bw - 60.0, 14, true), Vector2(bx + 44, cy + 14), 14, Color.WHITE if on else Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txt(fit(str(A_["d"]), bw - 60.0, 11), Vector2(bx + 44, cy + 31), 11, Color(1, 1, 1, 0.6) if on else Color(1, 1, 1, 0.4), HORIZONTAL_ALIGNMENT_LEFT)
+		cy += 50.0
+	cy += 6.0
+	var hw := (bw - 10.0) / 2.0
+	_big_btn(Rect2(bx, cy, hw, 42), "◀", false, func(): ach_page = maxi(0, ach_page - 1))
+	_big_btn(Rect2(bx + hw + 10.0, cy, hw, 42), "▶", false, func(): ach_page = mini(pages - 1, ach_page + 1))
+	txt("%d / %d" % [ach_page + 1, pages], Vector2(v.x / 2.0, cy + 21), 12, Color(1, 1, 1, 0.7))
+	cy += 52.0
+	_big_btn(Rect2(bx, cy, bw, 42), "Geri", false, _go_page.bind("main"))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _pause_about(v: Vector2) -> void:
+	var R := _page_begin(v, 560.0)
+	var bx := R.x + 20.0
+	var bw := R.z - 40.0
+	var cy := R.y + 40.0
+	_logo(Vector2(v.x / 2.0, cy + 10.0), 0.62)
+	cy += 52.0
+	txt(I18N.t("Sürüm %s" % main.VERSION), Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.7))
+	cy += 22.0
+	var lines := _wrap("El çizimi bir açık dünya macerası. Bütün çizimler, müzikler ve sesler bu oyun için koddan üretildi.\n\nGizlilik: Oyun hiçbir kişisel veri toplamaz, internet kullanmaz, reklam içermez. Kayıtların yalnızca telefonunda durur.\n\nGodot Engine ile yapıldı (MIT lisansı). © 2014-günümüz Godot Engine katkıcıları; © 2007-2014 Juan Linietsky, Ariel Manzur.", bw, 12)
+	for ln in lines:
+		txt(ln, Vector2(bx, cy), 12, Color(1, 1, 1, 0.82), HORIZONTAL_ALIGNMENT_LEFT)
+		cy += 17.0
+	cy += 10.0
+	_big_btn(Rect2(bx, cy, bw, 44), "Gizlilik Politikası", false, main.open_privacy)
+	cy += 54.0
+	_big_btn(Rect2(bx, cy, bw, 44), "Geri", false, _go_page.bind("main"))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _lang_seg(r: Rect2, boxes: Array) -> void:
+	DU.frr(self, r.position.x, r.position.y, r.size.x, r.size.y, 12, Color(0, 0, 0, 0.3))
+	var opts := [["tr", "Türkçe"], ["en", "English"]]
+	var sw := r.size.x / 2.0
+	for i in 2:
+		var o: Array = opts[i]
+		var code: String = o[0]
+		var sel: bool = main.lang == code
+		var rr := Rect2(r.position.x + i * sw, r.position.y, sw, r.size.y)
+		if sel:
+			DU.frr(self, rr.position.x + 3, rr.position.y + 3, sw - 6, r.size.y - 6, 10, Color("f2c14e"))
+		var lab: String = o[1]
+		var f: Font = bold
+		var tsz := 14
+		var pos := Vector2(rr.get_center().x - 450.0, rr.get_center().y + tsz * 0.36)
+		draw_string(f, pos, lab, HORIZONTAL_ALIGNMENT_CENTER, 900.0, tsz, Color("3a2a08") if sel else Color.WHITE)
+		boxes.append({"r": rr, "f": main.set_lang.bind(code)})
 
 
 ## Ses seviyesi: 5 çubuk. Çubuğa dokun: o seviye. Yazıya dokun: sessiz / aç.

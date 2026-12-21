@@ -1,4 +1,4 @@
-# Yeşil Diyar — Godot 4 (iOS + Android), Aşama 6 (1.0)
+# Yeşil Diyar — Godot 4 (iOS + Android), Sürüm 1.1
 
 Web tabanlı değil: oyun **Godot 4** oyun motoruyla yazıldı ve iPhone'a da Android'e de gerçek (native) uygulama olarak çıkar.
 
@@ -52,6 +52,20 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 
 **Simge, açılış ekranı ve öğretici (Aşama 6):** Telefonda yeni uygulama simgesi (Android'de uyarlanabilir simge) ve açılış görseli. Yeni oyunculara ilk dakikalarda sırayla ipucu balonları çıkar (yürü, yeşil düğme, vur, görev, harita, çanta); mağara, boss, gece, olta ve tohum için de birer kez ipucu gelir. Balona dokununca kapanır. Sürüm 1.0. Gizlilik metni `GIZLILIK.md`.
 
+**Kayık:** Tolga'nın Çiftlik sekmesinden 120 altına alınır. Suya doğru yürüyünce karakter kendiliğinden kayığa biner, derin sulara açılabilir; karaya çıkınca iner. Kayıktayken daha hızlı gidilir ve balık tutulabilir. Derin suya, dağa ya da dünyanın kenarına dayanınca kısa bir uyarı çıkar; karakter bir engele taşıp takılırsa kendiliğinden kurtulur.
+
+**Sürüm 1.1 (Aşama 7):**
+- *İngilizce:* Duraklatma → Ayarlar'da ve açılış ekranının sağ üstünde Türkçe / English seçimi. İlk açılışta telefonun diline göre seçilir.
+- *Seviye ve XP:* Düşman, sandık, balık, hasat ve üretim XP verir. 60 seviye var; her seviye hasarı biraz artırır, her 5 seviyede +1 kalp. Seviye çubuğu saatin altında.
+- *100 görev:* 10 hikâye görevi + 90 ilan. 100. görev büyük final: Kadim Muhafız'ı son kez yen; ardından bitiş yazısı ve oyun istatistikleri gelir, oyun serbest oyun olarak sürer ("Yaşayan Efsane" başarımı).
+- *İlan Panosu (hikâyeden sonra):* 10 görev bitince Muhtar Arda'nın panosu açılır. 90 ilan: avlanma, odun/taş, balık, hasat, uzak yere gitme, seçkin düşman ve mağara bossu. Her ilan bir öncekinden zor ve daha çok ödüllü; her 3 ilanda köy seviyesi artar, ödüller %10 büyür.
+- *Mağara katları:* Muhafız her yenildiğinde mağara bir kat derinleşir; düşmanlar ve boss güçlenir, ödüller (kalp, güç, altın) büyür.
+- *Seçkin düşmanlar:* 6. seviyeden sonra altın parıltılı, 3 kat canlı, 3 kat altın veren düşmanlar çıkar. Düşmanlar oyuncunun seviyesiyle birlikte güçlenir.
+- *Başarımlar:* 25 başarım (Duraklatma → Başarımlar). Her biri açılınca bildirim ve 25 altın.
+- *Pil tasarrufu ve ısınma:* Menüde, haritada, dükkânda ve konuşmada oyun saniyede 30 kareye düşer. Ayarlar'daki Pil Tasarrufu açıkken her zaman 30 kare.
+- *Hakkında:* Sürüm, yapımcı bilgisi, Godot lisansı ve gizlilik politikası düğmesi.
+- *Android geri tuşu:* Açık pencereyi kapatır, oyunu duraklatır, açılış ekranında çıkar.
+
 **Grafik kademeleri (duraklatma menüsü ya da açılış ekranı):**
 - Düşük: ışıklar ve sallanma kapalı, daha az ayrıntı; en akıcı
 - Orta (varsayılan): ışıklar, sallanma, bulut gölgeleri, hafif kenar karartma
@@ -70,6 +84,7 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - `chunk.gd`, `terrain.gdshader` arazi · `prop.gd`, `vprop.gd` nesneler ve köy
 - `dungeon.gd` Kadim Mağara (odalar, kapılar, tuzaklar, boss) · `cave.gd` mağara girişi
 - `fishing.gd` balık tutma · `farm.gd` tarla
+- `prog.gd` seviye, ilan ve başarım tabloları · `i18n.gd`, `lang_en.gd` İngilizce çeviri
 - `tips.gd` öğretici ipuçları · `icon*.png`, `splash.png` simge ve açılış görseli
 - `smoke.gd` yalnızca GitHub derlemesinde çalışan otomatik zindan denemesi (telefonda çalışmaz)
 - `sound.gd` ses sistemi, `sfx_*.ogg` / `amb_*.ogg` / `mus_*.ogg` sesler

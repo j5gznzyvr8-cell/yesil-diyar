@@ -187,5 +187,65 @@ func _run() -> void:
 	main.interact()
 	ok = await _until(func(): return not main.in_dungeon and main.trans == null, 300)
 	_say("dışarı çıkıldı: " + str(ok))
+	await _stage7()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
+
+
+## Uzun ilerleme, başarımlar, menüler, dil, geri tuşu
+func _stage7() -> void:
+	main.add_xp(5000)
+	_say("seviye: %d" % main.lvl)
+	main.qi = main.QL.size()
+	main.bounty = {}
+	for i in 3:
+		var b: Dictionary = main.cq()
+		_say("ilan: %s (%s)" % [str(b["t"]), str(b["kind"])])
+		if b["kind"] == "wood" or b["kind"] == "stone":
+			main.inv[b["kind"]] = int(b["goal"])
+		else:
+			main.qc = float(b["goal"])
+		main._talk_arda()
+		await _until(func(): return false, 3)
+		main.dialog = null
+	_say("köy seviyesi %d, ilan %d" % [main.village_lv(), main.bn])
+	# son ilan (100. görev) ve bitiş
+	main.bn = main.quest_total() - main.QL.size() - 1
+	main.bounty = {}
+	var fb: Dictionary = main.cq()
+	_say("son ilan: %s" % str(fb["t"]))
+	main.qc = float(fb["goal"])
+	main._talk_arda()
+	await _until(func(): return false, 3)
+	main.dialog = null
+	_say("hepsi bitti: %s, görev %d/%d" % [str(main.all_done()), main.quest_no(), main.quest_total()])
+	main._talk_arda()
+	await _until(func(): return false, 3)
+	main.dialog = null
+	var e = main._make_enemy("slime", main.player.position + Vector2(80, 0))
+	main.make_elite(e)
+	await _until(func(): return false, 5)
+	main.damage_enemy(e, 9999, 0.0)
+	await _until(func(): return false, 30)
+	main._ach_tick()
+	_say("başarım: %d" % main.ach_count())
+	for page in ["main", "settings", "ach", "about"]:
+		main.set_paused(true)
+		main.hud.pause_page = page
+		await _until_paused(4)
+	main.handle_back()
+	main.handle_back()
+	main.set_paused(false)
+	main.set_battery(true)
+	main.set_lang("en")
+	main.open_shop()
+	await _until(func(): return false, 3)
+	main.close_shop()
+	main.set_lang("tr")
+	main.set_battery(false)
+	_say("menüler, dil ve pil denendi")
+
+
+func _until_paused(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame

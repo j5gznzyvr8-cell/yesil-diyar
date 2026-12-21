@@ -2,6 +2,7 @@ extends Node2D
 ## Parçacıklar, yüzen yazılar ve su halkaları.
 
 const DU = preload("res://du.gd")
+const I18N = preload("res://i18n.gd")
 
 var parts: Array = []    # k: 0 kare, 1 kıvılcım, 2 toz, 3 duman, 4 yaprak, 5 kor
 var floats: Array = []
@@ -45,7 +46,7 @@ func ring(p: Vector2, max_r: float, col: Color, life: float = 0.5, w: float = 2.
 
 
 func text(p: Vector2, s: String, col: Color, big: bool = false) -> void:
-	floats.append({"p": p, "s": s, "col": col, "life": 1.15, "big": big})
+	floats.append({"p": p, "s": I18N.t(s), "col": col, "life": 1.15, "big": big})
 
 
 func update(dt: float) -> void:

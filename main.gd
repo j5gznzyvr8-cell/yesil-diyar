@@ -22,6 +22,8 @@ const CaveS = preload("res://cave.gd")
 const FishS = preload("res://fishing.gd")
 const FarmS = preload("res://farm.gd")
 const TipsS = preload("res://tips.gd")
+const ProgS = preload("res://prog.gd")
+const I18N = preload("res://i18n.gd")
 
 static var autostart := false
 
@@ -71,8 +73,8 @@ const ITEM_NAMES := {"berry": "böğürtlen", "gel": "jöle", "fish": "balık", 
 	"havuc": "havuç", "misir": "mısır", "kabak": "balkabağı", "iksir": "Şifa İksiri", "izgara": "Izgara Balık",
 	"corba": "Sebze Çorbası", "turta": "Kabak Turtası"}
 const UPGRADES := [
-	{"key": "hp", "name": "Dayanıklılık", "desc": "Her seviye +1 kalp", "costs": [40, 80, 140, 220]},
-	{"key": "pow", "name": "Güç", "desc": "Her seviye +1 hasar", "costs": [60, 130, 240]},
+	{"key": "hp", "name": "Dayanıklılık", "desc": "Her seviye +1 kalp", "costs": [40, 80, 140, 220, 330, 480, 680, 950]},
+	{"key": "pow", "name": "Güç", "desc": "Her seviye +1 hasar", "costs": [60, 130, 240, 380, 560, 800, 1100, 1500]},
 	{"key": "spd", "name": "Çeviklik", "desc": "Her seviye %8 daha hızlı", "costs": [30, 70, 120]},
 	{"key": "mag", "name": "Mıknatıs", "desc": "Eşyaları uzaktan çeker", "costs": [25, 60]},
 ]
@@ -156,6 +158,16 @@ var house_lv := 1
 var rest_t := 0.0
 var qi := 0
 var qc := 0.0
+# uzun ilerleme
+var xp := 0
+var lvl := 1
+var bn := 0
+var bounty := {}
+var stats := {"kills": 0, "elites": 0, "wood": 0, "stone": 0, "fish": 0, "gold_fish": 0, "harvest": 0, "crafts": 0, "bounties": 0, "boss": 0}
+var ach := {}
+var ach_t := 0.0
+var inv_prev := {}
+var ACHL: Array = ProgS.ACH
 var kb := Vector2.ZERO
 var atk_cd := 0.0
 var hit_t := 0.0
@@ -187,7 +199,7 @@ var guide_job := {}
 var guide_task := -1
 var in_dungeon := false
 var dungeon = null
-var dg := {"key": false, "door": false, "boss": false, "chest": false}
+var dg := {"key": false, "door": false, "boss": false, "chest": false, "depth": 1, "kills": 0}
 var trans = null
 var cave_node
 
@@ -197,6 +209,10 @@ var sfx_vol := 0.85
 var snd
 var show_fps := false
 var guide_on := true
+var battery := false
+var lang := ""
+const VERSION := "1.1"
+const PRIVACY_URL := "https://github.com/j5gznzyvr8-cell/yesil-diyar/blob/main/GIZLILIK.md"
 var gfx := 1                      # 0 Düşük, 1 Orta, 2 Yüksek
 var paused := false
 var paused_at := 0.0
@@ -208,6 +224,9 @@ var GFX_DESC := ["En akıcı, pil dostu", "Dengeli görüntü ve hız", "Tüm ef
 func _ready() -> void:
 	randomize()
 	_load_settings()
+	if lang != "tr" and lang != "en":
+		lang = "tr" if OS.get_locale_language() == "tr" else "en"
+	I18N.set_lang(lang)
 	_build_layers()
 	snd = SoundS.new()
 	snd.main = self
@@ -833,6 +852,65 @@ func toast(s: String) -> void:
 	toast_t = 2.6
 
 
+## Isınmayı azaltır: pil tasarrufunda ve hareketsiz ekranlarda saniyede 30 kare
+func _frame_cap() -> void:
+	var calm: bool = state == "title" or paused or map_open or shop != null or (dialog != null and sleep_fx == null)
+	var want := 30 if (battery or calm) else 60
+	if Engine.max_fps != want:
+		Engine.max_fps = want
+
+
+func set_lang(l: String) -> void:
+	lang = l
+	I18N.set_lang(l)
+	save_settings()
+
+
+func set_battery(v: bool) -> void:
+	battery = v
+	save_settings()
+
+
+## Android geri tuşu: açık olanı kapatır, oyundaysa duraklatır, açılış ekranında çıkar
+func handle_back() -> void:
+	if state == "title":
+		if hud.title_confirm:
+			hud.title_confirm = false
+			return
+		save_settings()
+		get_tree().quit()
+		return
+	if state != "play" or sleep_fx != null or trans != null:
+		return
+	if paused:
+		if hud.pause_page != "main":
+			hud.pause_page = "main"
+		else:
+			set_paused(false)
+		return
+	if map_open:
+		map_open = false
+		return
+	if shop != null:
+		close_shop()
+		return
+	if dialog != null:
+		var opts: Array = dialog["opts"]
+		for o in opts:
+			if not o.has("f"):
+				dialog = null
+				return
+		return
+	if fishing != null and fishing.active:
+		fishing.cancel("Olta toplandı")
+		return
+	set_paused(true)
+
+
+func open_privacy() -> void:
+	OS.shell_open(PRIVACY_URL)
+
+
 func open_map() -> void:
 	if in_dungeon:
 		toast("Mağarada büyük harita açılmaz")
@@ -854,6 +932,7 @@ func _process(dt: float) -> void:
 	real_time += dt
 	if state == "loading":
 		return
+	_frame_cap()
 	map.poll(world)
 	if toast_t > 0.0:
 		toast_t -= dt
@@ -1037,8 +1116,18 @@ func _game_step(dt: float) -> void:
 			if last_zone != -1:
 				toast("Köy" if in_village else WorldS.BNAME[b])
 			last_zone = zone
-		if qi < QUESTS.size() and QUESTS[qi]["kind"] == "far":
+		if cq_kind() == "far":
 			qc = maxf(qc, p.position.length() / TILE)
+		elif cq_kind() == "go" and qc < 1.0:
+			var gp: Vector2 = bounty_target()
+			if p.position.distance_to(gp) < 70.0:
+				qc = 1.0
+				snd.play("gorev", null, -4.0, 0.0)
+				hud.show_banner("HEDEFE ULAŞTIN", "Muhtar Arda'ya dön")
+	ach_t -= dt
+	if ach_t <= 0.0:
+		ach_t = 1.0
+		_ach_tick()
 	# saldırı
 	atk_cd -= dt
 	p.atk = maxf(0.0, p.atk - dt)
@@ -1129,6 +1218,15 @@ func _make_enemy(type: String, pos: Vector2):
 	return e
 
 
+## Seçkin düşman: 3 kat can, daha iri, altın parıltılı, 3 kat ödül
+func make_elite(e) -> void:
+	e.elite = true
+	e.hp = roundi(e.hp * 3.0)
+	e.max_hp = e.hp
+	e.coin_mul *= 3.0
+	e.atk += 1
+
+
 func _try_spawn() -> void:
 	var night := darkness() > 0.35
 	if enemies.size() >= (14 if night else 9):
@@ -1147,9 +1245,13 @@ func _try_spawn() -> void:
 		type = "golem"
 	var e = _make_enemy(type, pos)
 	var m := 1.0 + maxf(0.0, pos.length() / TILE - 25.0) / 80.0
+	m *= 1.0 + (lvl - 1) * 0.08
 	e.hp = roundi(e.hp * m)
-	e.max_hp = e.hp
+	e.atk += floori((lvl - 1) / 15.0)
 	e.coin_mul = m
+	if lvl >= 6 and randf() < minf(0.25, 0.05 + lvl * 0.004):
+		make_elite(e)
+	e.max_hp = e.hp
 	if type == "golem":
 		fx.dust(pos, Color(0.63, 0.59, 0.51, 0.7), 6)
 
@@ -1262,7 +1364,7 @@ func _weapon() -> Dictionary:
 
 
 func dmg_val() -> int:
-	return int(_weapon()["dmg"]) + bonus + int(up["pow"]) + (2 if pow_t > 0.0 else 0)
+	return int(_weapon()["dmg"]) + bonus + int(up["pow"]) + (2 if pow_t > 0.0 else 0) + floori((lvl - 1) / 2.0)
 
 
 func _start_attack() -> void:
@@ -1354,8 +1456,17 @@ func _kill_enemy(e) -> void:
 	ground_fx.ring(e.position + Vector2(0, -6), 40.0, Color(0.7, 0.47, 1.0) if e.type == "shadow" else Color.WHITE, 0.45, 3.0)
 	hit_stop = 0.08
 	haptic(25)
-	if qi < QUESTS.size() and QUESTS[qi]["kind"] == e.type:
+	var ck := cq_kind()
+	if ck == e.type or (ck == "elite" and e.elite):
 		qc += 1.0
+	stats["kills"] += 1
+	if e.elite:
+		stats["elites"] += 1
+	var exv := {"slime": 4, "shadow": 7, "golem": 12, "bat": 5}
+	var gx: float = float(exv.get(e.type, 4)) * (3.0 if e.elite else 1.0)
+	if in_dungeon:
+		gx *= 1.0 + (int(dg["depth"]) - 1) * 0.25
+	add_xp(roundi(gx))
 	var c := roundi(randf_range(T["c0"], T["c1"] + 0.99) * e.coin_mul)
 	for i in c:
 		_drop("coin", e.position, 1)
@@ -1391,9 +1502,9 @@ func hurt_player(d: int, from: Vector2) -> void:
 
 func _death_dialog() -> void:
 	var lost := int(inv["coin"] / 2)
-	var txt := "Köylüler seni buldu ve kamp ateşinin yanına taşıdı."
+	var txt := I18N.t("Köylüler seni buldu ve kamp ateşinin yanına taşıdı.")
 	if lost > 0:
-		txt += "\nCebinden %d altın düştü." % lost
+		txt += "\n" + I18N.t("Cebinden %d altın düştü." % lost)
 	var revive := func():
 		if in_dungeon:
 			_exit_dungeon_now()
@@ -1629,8 +1740,9 @@ func interact() -> void:
 				rec["props"].erase(prop)
 			prop.open_chest()
 		snd.play("sandik")
-		if qi < QUESTS.size() and QUESTS[qi]["kind"] == "chest":
+		if cq_kind() == "chest":
 			qc += 1.0
+		add_xp(15)
 		if guide.has("t") and guide["t"] == t:
 			guide = {}
 		var coins := randi_range(15, 35)
@@ -1669,18 +1781,167 @@ func eat() -> void:
 
 
 # ============================================================ görevler
+## Şu anki görev: önce hikâye, bitince bitmeyen köy ilanları
+func cq() -> Dictionary:
+	if qi < QUESTS.size():
+		return QUESTS[qi]
+	if all_done():
+		return DONE_Q
+	if bounty.is_empty():
+		_new_bounty()
+	return bounty
+
+
+## 100 görevin hepsi bitti mi (10 hikâye + 90 ilan)
+func all_done() -> bool:
+	return qi >= QUESTS.size() and bn >= ProgS.BOUNTY_MAX
+
+
+## Şu anki görevin sırası (1-100)
+func quest_no() -> int:
+	if all_done():
+		return ProgS.TOTAL_Q
+	return mini(qi, QUESTS.size()) + bn + 1
+
+
+func quest_total() -> int:
+	return ProgS.TOTAL_Q
+
+
+const DONE_Q := {"t": "Serbest Oyun", "kind": "done", "goal": 1, "d": "Bütün görevler tamamlandı."}
+
+
+func cq_kind() -> String:
+	return str(cq()["kind"])
+
+
+func _new_bounty() -> void:
+	bounty = ProgS.bounty(bn, lvl)
+	qc = 0.0
+	if bounty["kind"] == "go":
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4411 + bn * 131
+		var tp := Vector2(0, -90 * TILE)
+		for i in 60:
+			var a := rng.randf() * TAU
+			var dist := minf(90.0 + bn * 10.0, 320.0) * TILE * rng.randf_range(0.8, 1.0)
+			var q := Vector2(cos(a), sin(a)) * dist
+			if not world.blocked(q.x, q.y, 14.0) and not world.out_of_world(q.x, q.y):
+				tp = q
+				break
+		bounty["p"] = [tp.x, tp.y]
+
+
+func bounty_target() -> Vector2:
+	var b := cq()
+	if not b.has("p"):
+		return Vector2.INF
+	var a: Array = b["p"]
+	return Vector2(float(a[0]), float(a[1]))
+
+
+## Köy seviyesi: her 3 ilanda bir artar; ödülleri büyütür
+func village_lv() -> int:
+	return 1 + floori(bn / 3.0)
+
+
 func q_cur() -> int:
-	if qi >= QUESTS.size():
-		return 0
-	match QUESTS[qi]["kind"]:
+	match cq_kind():
 		"wood": return int(inv["wood"])
 		"stone": return int(inv["stone"])
-		"boss": return 1 if dg["boss"] else 0
+		"boss":
+			if qi < QUESTS.size():
+				return 1 if int(dg["kills"]) >= 1 else 0
+			return int(qc)
 	return int(qc)
 
 
 func quest_ready() -> bool:
-	return qi < QUESTS.size() and q_cur() >= int(QUESTS[qi]["goal"])
+	if all_done():
+		return false
+	return q_cur() >= int(cq()["goal"])
+
+
+# ============================================================ seviye, başarımlar
+func add_xp(n: int) -> void:
+	if n <= 0 or lvl >= ProgS.MAX_LVL:
+		return
+	xp += n
+	while lvl < ProgS.MAX_LVL and xp >= ProgS.need(lvl):
+		xp -= ProgS.need(lvl)
+		lvl += 1
+		var gain := "+1 hasar"
+		if lvl % 5 == 0:
+			max_hp += 2
+			gain = "+1 hasar, +1 kalp"
+		hp = max_hp
+		hud.show_banner("SEVİYE %d!" % lvl, gain)
+		snd.play("gorev", null, 0.0, 0.0)
+		fx.burst(player.position + Vector2(0, -24), Color("9ff7ff"), 30, 170.0)
+		ground_fx.ring(player.position, 80.0, Color(0.6, 0.95, 1.0), 0.8, 4.0)
+		haptic(60)
+	if lvl >= ProgS.MAX_LVL:
+		xp = 0
+
+
+func on_boss_killed() -> void:
+	stats["boss"] += 1
+	add_xp(250 * int(dg["depth"]))
+	if qi >= QUESTS.size() and cq_kind() == "boss":
+		qc += 1.0
+
+
+func _ach_ok(id: String) -> bool:
+	match id:
+		"first": return int(stats["kills"]) >= 1
+		"hunter": return int(stats["kills"]) >= 100
+		"legend": return int(stats["kills"]) >= 1000
+		"elite": return int(stats["elites"]) >= 10
+		"lumber": return int(stats["wood"]) >= 100
+		"miner": return int(stats["stone"]) >= 100
+		"story": return qi >= QUESTS.size()
+		"boss": return int(dg["kills"]) >= 1
+		"depth5": return int(dg["depth"]) >= 5
+		"depth10": return int(dg["depth"]) >= 10
+		"fish1": return int(stats["fish"]) >= 1
+		"goldfish": return int(stats["gold_fish"]) >= 1
+		"fish50": return int(stats["fish"]) >= 50
+		"farmer": return int(stats["harvest"]) >= 30
+		"chef": return int(stats["crafts"]) >= 10
+		"mansion": return house_lv >= 3
+		"rich": return int(inv["coin"]) >= 1000
+		"sailor": return boat_owned
+		"lvl10": return lvl >= 10
+		"lvl30": return lvl >= 30
+		"lvl60": return lvl >= 60
+		"bounty10": return int(stats["bounties"]) >= 10
+		"bounty50": return int(stats["bounties"]) >= 50
+		"all100": return all_done()
+		"days30": return day_num() >= 30
+	return false
+
+
+func _ach_tick() -> void:
+	# toplanan odun ve taşı say (yalnızca artışlar)
+	for k in ["wood", "stone"]:
+		var v: int = inv[k]
+		var pv: int = inv_prev.get(k, v)
+		if v > pv:
+			stats[k] += v - pv
+		inv_prev[k] = v
+	for A_ in ProgS.ACH:
+		var id: String = A_["id"]
+		if not ach.has(id) and _ach_ok(id):
+			ach[id] = true
+			inv["coin"] += 25
+			hud.ach_show(str(A_["n"]))
+			snd.play("anahtar", null, -2.0, 0.0)
+			haptic(40)
+			save_game()
+
+
+func ach_count() -> int:
+	return ach.size()
 
 
 func _reward(i: int) -> String:
@@ -1728,7 +1989,7 @@ func _talk_arda() -> void:
 	var n := "Muhtar Arda"
 	var pal = npcs[0].pal
 	if qi >= QUESTS.size():
-		open_dialog(n, "Diyarı kurtardın evlat! Artık burası senin de evin. Keşfetmeye devam et; dünyanın sonu yok.", [{"l": "Teşekkürler"}], pal)
+		_talk_bounty(n, pal)
 		return
 	var q: Dictionary = QUESTS[qi]
 	var goal := int(q["goal"])
@@ -1738,6 +1999,7 @@ func _talk_arda() -> void:
 		elif q["kind"] == "stone":
 			inv["stone"] -= goal
 		var r := _reward(qi)
+		add_xp(80 + qi * 30)
 		qi += 1
 		qc = 0.0
 		guide = {}
@@ -1748,9 +2010,70 @@ func _talk_arda() -> void:
 		hud.show_banner("GÖREV TAMAMLANDI", q["t"])
 		snd.play("gorev", null, 0.0, 0.0)
 		save_game()
-		open_dialog(n, "Harika iş! \"%s\" görevini tamamladın.\n\nÖdülün: %s" % [q["t"], r], [{"l": "Sıradaki görev" if qi < QUESTS.size() else "Harika!", "f": _talk_arda}], pal)
+		if qi >= QUESTS.size():
+			hud.show_banner("HİKÂYE TAMAMLANDI", "Yeşil Diyar kurtuldu!")
+			open_dialog(n, I18N.t("Harika iş! Son görevi de tamamladın.") + "\n\n" + I18N.t("Ödülün:") + " " + I18N.t(r) + "\n\n" + I18N.t(ENDING), [{"l": "İlan Panosu'nu göster", "f": _talk_arda}], pal)
+			return
+		open_dialog(n, I18N.t("Harika iş! \"%s\" görevini tamamladın.").replace("%s", I18N.t(str(q["t"]))) + "\n\n" + I18N.t("Ödülün:") + " " + I18N.t(r), [{"l": "Sıradaki görev", "f": _talk_arda}], pal)
 	else:
-		open_dialog(n + " · " + str(q["t"]), str(q["d"]) + "\n\nİlerleme: %d / %d" % [mini(q_cur(), goal), goal], [{"l": "Tamam"}], pal)
+		open_dialog(I18N.t(n) + " · " + I18N.t(str(q["t"])), I18N.t(str(q["d"])) + "\n\n" + I18N.t("İlerleme: %d / %d" % [mini(q_cur(), goal), goal]), [{"l": "Tamam"}], pal)
+
+
+const ENDING := "Kadim Muhafız yenildi, tarlalar bereketli, köy güvende. Diyarı sen kurtardın!\n\nAma macera burada bitmiyor: köy büyüdükçe yeni işler çıkacak, mağara derinleştikçe yaratıklar güçlenecek. İlan Panosu artık açık; her işin ödülü bir öncekinden büyük. Panodaki 90 ilanı bitiren, diyarın efsanesi olur."
+
+
+const FINALE := "İnanılmaz! Yüz görevin hepsini bitirdin. Köyün şarkılarında artık senin adın geçiyor; Yeşil Diyar'ın efsanesi sensin.\n\nDiyar hâlâ senin: dilediğin kadar gezebilir, avlanabilir, mağaranın derinliklerine inebilir ve kalan başarımları tamamlayabilirsin."
+
+
+func _final_stats() -> String:
+	return I18N.t("Seviye %d  •  Gün %d  •  %d düşman  •  %d balık  •  Başarım %d/%d" % [lvl, day_num(), int(stats["kills"]), int(stats["fish"]), ach_count(), ACHL.size()])
+
+
+func _talk_bounty(n: String, pal) -> void:
+	var head := I18N.t(n) + " · " + I18N.t("İlan Panosu") + " · " + I18N.t("Köy seviyesi %d" % village_lv())
+	if all_done():
+		open_dialog(head, I18N.t("Bütün ilanlar tamamlandı. Köy sana minnettar!") + "\n\n" + _final_stats(), [{"l": "Tamam"}], pal)
+		return
+	var b := cq()
+	var goal := int(b["goal"])
+	if quest_ready():
+		if b["kind"] == "wood":
+			inv["wood"] -= goal
+		elif b["kind"] == "stone":
+			inv["stone"] -= goal
+		var coin := roundi(int(b["coin"]) * (1.0 + 0.1 * (village_lv() - 1)))
+		inv["coin"] += coin
+		add_xp(int(b["xp"]))
+		stats["bounties"] += 1
+		var old_v := village_lv()
+		bn += 1
+		bounty = {}
+		qc = 0.0
+		guide = {}
+		guide_t = 0.0
+		hud.show_banner("İLAN TAMAMLANDI", str(b["t"]))
+		snd.play("gorev", null, 0.0, 0.0)
+		fx.burst(player.position + Vector2(0, -20), Color("ffd34d"), 24, 140.0)
+		haptic(60)
+		var txt := I18N.t("Eline sağlık! Ödülün: %d altın, %d XP." % [coin, int(b["xp"])])
+		if village_lv() > old_v:
+			txt += "\n\n" + I18N.t("Köy büyüdü! Köy seviyesi %d: ilan ödülleri arttı." % village_lv())
+		if all_done():
+			# 100. görev bitti: oyunun büyük sonu
+			hud.show_banner("100 GÖREV TAMAMLANDI", "Diyarın efsanesi oldun!")
+			fx.burst(player.position + Vector2(0, -30), Color("9ff7ff"), 40, 200.0)
+			ground_fx.ring(player.position + Vector2(0, -10), 90.0, Color(1, 0.86, 0.35), 1.0, 4.0)
+			_ach_tick()
+			save_game()
+			open_dialog(head, txt + "\n\n" + I18N.t(FINALE) + "\n\n" + _final_stats(), [{"l": "Tamam"}], pal)
+			return
+		var nb := cq()
+		txt += "\n\n" + I18N.t("Sıradaki ilan:") + " " + I18N.t(str(nb["t"])) + "\n" + I18N.t(str(nb["d"]))
+		save_game()
+		open_dialog(head, txt, [{"l": "Tamam"}], pal)
+	else:
+		var txt2 := I18N.t(str(b["d"])) + "\n\n" + I18N.t("İlerleme: %d / %d" % [mini(q_cur(), goal), goal]) + "\n" + I18N.t("Ödül: %d altın, %d XP" % [roundi(int(b["coin"]) * (1.0 + 0.1 * (village_lv() - 1))), int(b["xp"])])
+		open_dialog(head, I18N.t(str(b["t"])) + "\n" + txt2, [{"l": "Tamam"}], pal)
 
 
 ## Görev hedefini bul (uzak aramalar arka planda yapılır)
@@ -1782,13 +2105,13 @@ func _update_guide(dt: float) -> void:
 			guide_t = 0.3
 			guide = dungeon.objective() if dungeon != null else {}
 		return
-	if qi >= QUESTS.size():
-		guide = {}
-		return
 	if guide_t > 0.0:
 		return
 	guide_t = 0.7
-	var q: Dictionary = QUESTS[qi]
+	var q: Dictionary = cq()
+	if all_done():
+		guide = {}
+		return
 	if quest_ready():
 		guide = {"p": npcs[0].position, "h": 62.0, "hint": "Muhtar Arda'ya dön"}
 		return
@@ -1799,11 +2122,13 @@ func _update_guide(dt: float) -> void:
 			_search([3], 60, 32.0, "Tepelere git", -1)
 		"chest":
 			_search([6], 90, 36.0, "Uzaklara keşfe çık", -1)
-		"slime", "shadow", "golem":
+		"go":
+			guide = {"p": bounty_target(), "h": 0.0, "hint": ""}
+		"slime", "shadow", "golem", "elite":
 			var best = null
 			var bd := 1e9
 			for e in enemies:
-				if e.type == q["kind"] and e.dying < 0.0:
+				if (e.type == q["kind"] or (q["kind"] == "elite" and e.elite)) and e.dying < 0.0:
 					var d: float = e.position.distance_to(player.position)
 					if d < bd:
 						bd = d
@@ -1884,14 +2209,14 @@ func shop_action(a: Dictionary) -> void:
 		"equip":
 			weapon_i = a["i"]
 			player.wp = _weapon()
-			_shop_msg(str(_weapon()["name"]) + " kuşanıldı", Color("6ff08a"))
+			_shop_msg(I18N.t(str(_weapon()["name"])) + I18N.t(" kuşanıldı"), Color("6ff08a"))
 		"buyw":
 			var i: int = a["i"]
 			if _pay(int(CD.WEAPONS[i]["price"])):
 				owned[i] = true
 				weapon_i = i
 				player.wp = _weapon()
-				_shop_msg(str(CD.WEAPONS[i]["name"]) + " alındı!", Color("6ff08a"))
+				_shop_msg(I18N.t(str(CD.WEAPONS[i]["name"])) + I18N.t(" alındı!"), Color("6ff08a"))
 		"up":
 			var u: Dictionary = UPGRADES[a["i"]]
 			var k: String = u["key"]
@@ -1902,7 +2227,7 @@ func shop_action(a: Dictionary) -> void:
 				if k == "hp":
 					max_hp += 2
 					hp = max_hp
-				_shop_msg(str(u["name"]) + " geliştirildi!", Color("6ff08a"))
+				_shop_msg(I18N.t(str(u["name"])) + I18N.t(" geliştirildi!"), Color("6ff08a"))
 		"potion":
 			if hp >= max_hp:
 				_shop_msg("Canın zaten dolu", Color("ffd25e"))
@@ -1982,9 +2307,9 @@ func can_sleep() -> bool:
 func _talk_home() -> void:
 	var L: Dictionary = HOUSE_LV[house_lv]
 	var perks := ["Uyuyunca canın dolar, sabah olur.", "Bahçen her sabah 3 böğürtlen verir.", "Her sabah 20 altın kira; dinç uyanırsın (+%20 hız)."]
-	var text := str(L["desc"]) + "\n"
+	var text := I18N.t(str(L["desc"])) + "\n"
 	for i in house_lv:
-		text += "\n• " + perks[i]
+		text += "\n• " + I18N.t(perks[i])
 	var ok := can_sleep()
 	var opts: Array = [{"l": "Uyu (sabaha kadar)" if ok else "Uyu (akşam 17:00'den sonra)", "disabled": not ok, "f": start_sleep}]
 	if house_lv < 3:
@@ -1993,7 +2318,7 @@ func _talk_home() -> void:
 		opts.append({"l": "%s yap (%d odun, %d taş, %d altın)" % [nx["name"], nx["wood"], nx["stone"], nx["coin"]], "disabled": not can, "f": upgrade_house})
 	opts.append({"l": "Çalışma masası (yemek, iksir, olta)", "f": open_bag.bind(true, 1)})
 	opts.append({"l": "Kapat"})
-	open_dialog("Evin · " + str(L["name"]), text, opts)
+	open_dialog(I18N.t("Evin") + " · " + I18N.t(str(L["name"])), text, opts)
 
 
 func upgrade_house() -> void:
@@ -2077,6 +2402,7 @@ func save_game() -> void:
 	var d := {"v": 2, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
 		"weapon": weapon_i, "owned": owned, "up": up, "lantern": lantern, "house": house_lv, "rest": rest_t,
 		"rod": rod, "farm": farm.save_data(), "boat": boat_owned,
+		"xp": xp, "lvl": lvl, "bn": bn, "bounty": bounty, "stats": stats, "ach": ach.keys(),
 		"qi": qi, "qc": qc, "x": sp.x, "y": sp.y, "removed": rem, "fog": fogz, "fogN": MapS.N, "dg": dg}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -2127,6 +2453,21 @@ func _apply_save(d: Dictionary) -> void:
 	lantern = bool(d.get("lantern", false))
 	rod = clampi(int(d.get("rod", 0)), 0, 2)
 	boat_owned = bool(d.get("boat", false))
+	lvl = clampi(int(d.get("lvl", 1)), 1, ProgS.MAX_LVL)
+	xp = maxi(0, int(d.get("xp", 0)))
+	bn = maxi(0, int(d.get("bn", 0)))
+	var sb = d.get("bounty", {})
+	if typeof(sb) == TYPE_DICTIONARY and sb.has("kind"):
+		bounty = sb
+	var sst = d.get("stats", {})
+	if typeof(sst) == TYPE_DICTIONARY:
+		for k in stats:
+			stats[k] = int(sst.get(k, 0))
+	var sa = d.get("ach", [])
+	if typeof(sa) == TYPE_ARRAY:
+		for id in sa:
+			ach[str(id)] = true
+	inv_prev = {"wood": inv["wood"], "stone": inv["stone"]}
 	var sf = d.get("farm", [])
 	if typeof(sf) == TYPE_ARRAY:
 		farm.load_data(sf)
@@ -2141,12 +2482,17 @@ func _apply_save(d: Dictionary) -> void:
 		world.removed[Vector2i(int(r[0]), int(r[1]))] = float(r[2])
 	var sdg = d.get("dg", {})
 	if typeof(sdg) == TYPE_DICTIONARY:
-		for k in dg:
+		for k in ["key", "door", "boss", "chest"]:
 			dg[k] = bool(sdg.get(k, false))
+		dg["kills"] = int(sdg.get("kills", 1 if dg["boss"] else 0))
+		dg["depth"] = maxi(1, int(sdg.get("depth", 2 if dg["boss"] else 1)))
 	world.play_time = play_time
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		handle_back()
+		return
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if player != null and state == "play":
 			save_game()
@@ -2155,9 +2501,13 @@ func _notification(what: int) -> void:
 
 
 # ============================================================ balık, tarla, çanta, üretim
-func on_fish_caught(_f: String) -> void:
-	if qi < QUESTS.size() and QUESTS[qi]["kind"] == "fish":
+func on_fish_caught(f: String) -> void:
+	if cq_kind() == "fish":
 		qc += 1.0
+	stats["fish"] += 1
+	if f == "altin":
+		stats["gold_fish"] += 1
+	add_xp(30 if f == "altin" else 6)
 	save_game()
 
 
@@ -2184,8 +2534,10 @@ func _plot_action(i: int) -> void:
 			farm.water(i)
 		"Topla":
 			var n: int = farm.harvest(i)
-			if qi < QUESTS.size() and QUESTS[qi]["kind"] == "harvest":
+			if cq_kind() == "harvest":
 				qc += float(n)
+			stats["harvest"] += n
+			add_xp(3 * n)
 			save_game()
 		_:
 			toast("Sulandı · yarın büyüyecek")
@@ -2254,6 +2606,8 @@ func craft(i: int) -> void:
 		inv[id] += 1
 	snd.play("uretim", null, 0.0, 0.05)
 	haptic(25)
+	stats["crafts"] += 1
+	add_xp(5)
 	_shop_msg("%s yapıldı!" % str(R["n"]), Color("6ff08a"))
 	save_game()
 
@@ -2289,8 +2643,8 @@ func use_item(id: String) -> void:
 # ============================================================ Kadim Mağara (zindan)
 func _ask_cave() -> void:
 	var txt := "Kayaların arasından soğuk bir rüzgâr esiyor. Derinlerden ağır bir homurtu geliyor…\n\nİçeride kapıları kilitlenen odalar ve diken tuzakları var. Canın azalırsa böğürtlen ye."
-	if dg["boss"]:
-		txt = "Kadim Muhafız artık yok. Ama mağaranın odaları yine yaratıklarla dolmuş olabilir."
+	if int(dg["depth"]) > 1:
+		txt = I18N.t("Mağaranın %d. katına inen yol açık. Her kat bir öncekinden daha tehlikeli; ödüller de daha büyük." % int(dg["depth"]))
 	open_dialog("Kadim Mağara", txt, [{"l": "Gir", "f": enter_dungeon}, {"l": "Vazgeç"}])
 
 
@@ -2319,6 +2673,10 @@ func enter_dungeon() -> void:
 
 func _do_enter() -> void:
 	_clear_actors()
+	if dg["boss"]:
+		# önceki kat bitti: yeni, daha derin kat için kapılar ve sandıklar yeniden kapalı
+		for k in ["key", "door", "boss", "chest"]:
+			dg[k] = false
 	in_dungeon = true
 	terrain_layer.visible = false
 	life.visible = false
@@ -2392,6 +2750,7 @@ func set_paused(v: bool) -> void:
 	paused = v
 	if v:
 		paused_at = real_time
+		hud.pause_page = "main"
 		save_game()
 	_release_input()
 
@@ -2422,6 +2781,7 @@ func save_settings() -> void:
 	var f := FileAccess.open(SET_PATH, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify({"gfx": gfx, "vib": vib_on, "fps": show_fps, "guide": guide_on, "mus": music_vol, "sfx": sfx_vol,
+			"bat": battery, "lang": lang,
 			"tips": tips.save_list() if tips != null else tips_saved}))
 
 
@@ -2438,6 +2798,11 @@ func _load_settings() -> void:
 	vib_on = bool(d.get("vib", true))
 	show_fps = bool(d.get("fps", false))
 	guide_on = bool(d.get("guide", true))
+	battery = bool(d.get("bat", false))
+	lang = str(d.get("lang", ""))
+	if lang != "tr" and lang != "en":
+		lang = "tr" if OS.get_locale_language() == "tr" else "en"
+	I18N.set_lang(lang)
 	music_vol = clampf(float(d.get("mus", 0.7)), 0.0, 1.0)
 	sfx_vol = clampf(float(d.get("sfx", 0.85)), 0.0, 1.0)
 	tips_saved = d.get("tips", [])
