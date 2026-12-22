@@ -180,9 +180,17 @@ jobs:
   ios:
     needs: kontrol-ve-android
     if: github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && needs.kontrol-ve-android.outputs.apple == 'true')
-    runs-on: macos-26
+    # macos-26 sunucularında çoğu zaman yer bulunmuyor; macos-15'te de Xcode 26 kurulu
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
+
+      - name: Xcode 26'yı seç (App Store iOS 26 SDK ister)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i "iphoneos"
 
       - name: Godot ve şablonlar
         run: |
