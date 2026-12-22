@@ -280,6 +280,33 @@ jobs:
             '<key>manageAppVersionAndBuildNumber</key><false/>' \
             '</dict></plist>' > gonder.plist
           plutil -lint gonder.plist
+
+          # Arşiv imzasız derlendi. Xcode dışa aktarırken yalnızca önceden imzası olan parçaları
+          # yeniden imzalıyor; bu yüzden Google'ın parçalarına önce geçici imza atılır.
+          APP=$(ls -d YesilDiyar.xcarchive/Products/Applications/*.app | head -1)
+          find "$APP/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 2>/dev/null \
+            | while IFS= read -r -d '' f; do file "$f/$(basename "$f" .framework)" || true; codesign -f -s - "$f"; done
+          codesign -f -s - "$APP"
+
+          # Önce bilgisayara çıkar ve her parçanın Apple imzasını denetle, sonra gönder
+          sed 's#<string>upload</string>#<string>export</string>#' gonder.plist > yerel.plist
+          if ! xcodebuild -exportArchive -archivePath YesilDiyar.xcarchive -exportOptionsPlist yerel.plist -exportPath yerel \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > yerel.log 2>&1; then
+            tail -40 yerel.log
+            grep -i "error" yerel.log | sort -u | head -6 | while IFS= read -r line; do echo "::error title=İmzalama::$line"; done
+            exit 1
+          fi
+          mkdir -p denet && unzip -q -o yerel/*.ipa -d denet
+          EKSIK=0
+          for f in denet/Payload/*.app/Frameworks/* denet/Payload/*.app; do
+            [ -e "$f" ] || continue
+            IMZA=$(codesign -dvv "$f" 2>&1 || true)
+            if echo "$IMZA" | grep -q "Authority=.*Distribution"; then echo "imzalı: $f"; else
+              echo "::error title=İmzalama::$(basename "$f") Apple imzası almadı: $(echo "$IMZA" | grep -E "Authority|Signature|not signed" | tr '\n' ' ')"; EKSIK=1; fi
+          done
+          if [ $EKSIK = 1 ]; then exit 1; fi
+
           if ! xcodebuild -exportArchive -archivePath YesilDiyar.xcarchive -exportOptionsPlist gonder.plist -exportPath gonder \
             -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee gonder.log; then
