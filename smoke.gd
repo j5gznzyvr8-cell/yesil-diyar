@@ -10,7 +10,8 @@ var main
 
 
 func _ready() -> void:
-	_run()
+	await _run()
+	get_tree().quit()   # yarıda kalsa da boşuna beklemesin; "SMOKE OK" yalnızca sonuna gelince yazılır
 
 
 func _until(cond: Callable, max_frames: int) -> bool:
@@ -143,7 +144,8 @@ func _run() -> void:
 		await _until(func(): return D.room_state[r] == "fight", 90)
 		await _until(func(): return false, 20)
 		for e in main.enemies.duplicate():
-			if is_instance_valid(e) and e.dying < 0.0:
+			# uyuyan boss da bu listede: ona dokunma, onun sırası sonra
+			if is_instance_valid(e) and e.dying < 0.0 and e.type != "boss":
 				main.damage_enemy(e, 999, 0.0)
 		ok = await _until(func(): return D.room_state[r] == "clear", 120)
 		_say("oda %d temizlendi: %s" % [r, str(ok)])
@@ -196,7 +198,6 @@ func _run() -> void:
 	await _stage10()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
-	get_tree().quit()
 
 
 ## Uzun ilerleme, başarımlar, menüler, dil, geri tuşu
