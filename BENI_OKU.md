@@ -20,6 +20,19 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 2. **Editör → Editör Ayarları → Dışa Aktarım → Android**: Java SDK (JDK 17) ve Android SDK yollarını göster.
 3. **Proje → Dışa Aktar → Ekle → Android** → **Projeyi Dışa Aktar** → `.apk` oluşur. Ya da telefonu USB ile bağlayıp Godot'nun sağ üstündeki Android simgesine bas.
 
+## TestFlight'a kendiliğinden gönderme (Mac gerekmez)
+
+Ücretli Apple Developer üyeliği gerekir. GitHub'da depo → **Settings → Secrets and variables → Actions → New repository secret** ile şu dört anahtar eklenince, ana daldaki her güncelleme derlenip TestFlight'a gönderilir:
+
+| Ad | İçerik |
+|---|---|
+| `APPLE_TEAM_ID` | developer.apple.com → Account → Membership details → Team ID |
+| `ASC_ISSUER_ID` | App Store Connect → Users and Access → Integrations → Team Keys, sayfanın üstündeki Issuer ID |
+| `ASC_KEY_ID` | Aynı sayfada oluşturulan anahtarın Key ID'si (rol: **Admin**) |
+| `ASC_KEY_P8` | İndirilen `.p8` dosyasının içindeki yazının tamamı |
+
+Önce App Store Connect → Apps → **+** ile uygulama kaydı açılmalı (paket kimliği `com.yerdelen.orman`). Bu anahtarları hiçbir dosyaya ya da sohbete yazma; yalnızca GitHub'ın bu bölümüne koy. Anahtarlar yokken bu adım atlanır.
+
 ## iPhone'a yükleme (Mac ve Xcode gerekir)
 
 1. Dışa aktarım şablonlarını kur.
