@@ -180,8 +180,9 @@ jobs:
   ios:
     needs: kontrol-ve-android
     if: github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && needs.kontrol-ve-android.outputs.apple == 'true')
-    # macos-26 sunucularında çoğu zaman yer bulunmuyor; macos-15'te de Xcode 26 kurulu
-    runs-on: macos-15
+    # Apple çipli sunucularda (macos-26, macos-15) çoğu zaman yer bulunmuyor.
+    # Intel sunucular ayrı havuzdadır ve Xcode 26 onlarda da kurulu.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
 
