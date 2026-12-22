@@ -13,7 +13,7 @@ const TEST_UNITS := {"Android": "ca-app-pub-3940256099942544/5224354917", "iOS":
 
 ## Ödüllü geçiş reklamı (mağara çıkışı, sabah). Gerçek kodlar AdMob'dan alınınca buraya yazılır;
 ## boş kaldıkça yayın sürümünde bu tür hiç gösterilmez.
-const UNITS_GECIS := {"Android": "ca-app-pub-9762526867974155/3609329989", "iOS": ""}
+const UNITS_GECIS := {"Android": "ca-app-pub-9762526867974155/3609329989", "iOS": "ca-app-pub-9762526867974155/6072850958"}
 const TEST_UNITS_GECIS := {"Android": "ca-app-pub-3940256099942544/5354046379", "iOS": "ca-app-pub-3940256099942544/6978759866"}
 
 
