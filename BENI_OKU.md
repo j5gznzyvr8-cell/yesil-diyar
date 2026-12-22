@@ -66,6 +66,11 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - *Hakkında:* Sürüm, kısa tanıtım, Gizlilik Politikası ve Lisanslar düğmeleri. Oyun motorunun lisansı yalnızca Lisanslar sayfasında yazar.
 - *Android geri tuşu:* Açık pencereyi kapatır, oyunu duraklatır, açılış ekranında çıkar.
 
+**Sürüm 1.2.2:**
+- *Kayıt güvenliği:* Kayıt önce ayrı dosyaya yazılır, önceki kayıt yedek olarak durur. Telefon kayıt sırasında kapansa bile dünya silinmez.
+- *Görevler:* İlan döneminde Muhtar Arda'nın üstündeki işaret yeniden görünür. "Uzak Diyar" ilanında hedefe ulaşılamıyorsa Arda'dan başka yer istenebilir.
+- *Isınma ve akıcılık:* Duran ağaç ve kayalar artık her karede çalışmaz; yol arama yalnızca yer değişince yapılır; ekranda olmayan yaratık ve eşyalar çizilmez; müzikler baştan yüklenir; kayıt daha seyrek ve hafif yapılır.
+
 **Sürüm 1.2.1:** Dağ eteğinde oyuncunun kilitlenmesi düzeltildi (dağ karosunda yürüme hızı 0'dı). Kayalık kenarında kayarak ilerler, dar yarıklardan kendiliğinden çıkar.
 
 **Sürüm 1.2:**

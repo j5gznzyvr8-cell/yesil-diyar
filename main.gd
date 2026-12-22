@@ -31,6 +31,8 @@ const TILE := 32
 const RCW := 256
 const DAY := 300.0
 const SAVE_PATH := "user://kayit.json"
+const SAVE_TMP := "user://kayit.yeni"
+const SAVE_BAK := "user://kayit.yedek"
 const SET_PATH := "user://ayarlar.json"
 const ETYPES := {
 	"slime": {"hp": 3, "sp": 55.0, "r": 11.0, "atk": 1, "sight": 210.0, "c0": 1, "c1": 3},
@@ -202,6 +204,8 @@ var wet := 0.0
 var guide := {}
 var guide_t := 0.0
 var guide_job := {}
+var guide_from := Vector2.INF   # son aramanın yapıldığı yer
+var guide_n := 0                # yapılan arama sayısı (deneme için)
 var guide_task := -1
 var in_dungeon := false
 var dungeon = null
@@ -217,7 +221,7 @@ var show_fps := false
 var guide_on := true
 var battery := false
 var lang := ""
-const VERSION := "1.2.1"
+const VERSION := "1.2.2"
 const PRIVACY_URL := "https://github.com/j5gznzyvr8-cell/yesil-diyar/blob/main/GIZLILIK.md"
 var gfx := 1                      # 0 Düşük, 1 Orta, 2 Yüksek
 var paused := false
@@ -562,9 +566,10 @@ func start_play() -> void:
 
 
 func new_world() -> void:
-	var path := ProjectSettings.globalize_path(SAVE_PATH)
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(path)
+	state = "loading"
+	for p in [SAVE_PATH, SAVE_BAK, SAVE_TMP]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	autostart = true
 	get_tree().reload_current_scene()
 
@@ -1071,7 +1076,7 @@ func _process(dt: float) -> void:
 		map.flush_fog()
 	save_t -= dt
 	if save_t <= 0.0:
-		save_t = 6.0
+		save_t = 12.0
 		save_game()
 
 
@@ -1082,7 +1087,7 @@ func _update_npcs() -> void:
 		n.face = dv.angle() if state == "play" else PI / 2.0
 		if n.id == "muhtar":
 			n.wave = near
-			n.badge = 0 if qi >= QUESTS.size() else (2 if quest_ready() else 1)
+			n.badge = 0 if all_done() else (2 if quest_ready() else 1)
 		else:
 			n.wave = near and fmod(real_time, 3.5) < 1.2
 			n.arm_a = -99.0 if near else PI / 2.0 - 0.9 + sin(real_time * 3.0) * 0.4
@@ -1946,17 +1951,33 @@ func _new_bounty() -> void:
 	bounty = ProgS.bounty(bn, lvl)
 	qc = 0.0
 	if bounty["kind"] == "go":
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 4411 + bn * 131
-		var tp := Vector2(0, -90 * TILE)
-		for i in 60:
-			var a := rng.randf() * TAU
-			var dist := minf(90.0 + bn * 10.0, 320.0) * TILE * rng.randf_range(0.8, 1.0)
-			var q := Vector2(cos(a), sin(a)) * dist
-			if not world.blocked(q.x, q.y, 14.0) and not world.out_of_world(q.x, q.y):
-				tp = q
-				break
-		bounty["p"] = [tp.x, tp.y]
+		_pick_go(4411 + bn * 131)
+
+
+## "Uzak Diyar" ilanının hedef noktası. Uygun yer çıkmazsa mağaranın önü (oraya hep yol var).
+func _pick_go(s: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = s
+	var tp: Vector2 = world.cave + Vector2(0, 60)
+	for i in 60:
+		var a := rng.randf() * TAU
+		var dist := minf(90.0 + bn * 10.0, 320.0) * TILE * rng.randf_range(0.8, 1.0)
+		var q := Vector2(cos(a), sin(a)) * dist
+		if not world.blocked(q.x, q.y, 14.0) and not world.out_of_world(q.x, q.y):
+			tp = q
+			break
+	bounty["p"] = [tp.x, tp.y]
+
+
+## Hedef dağların arasında kalmışsa oyuncu Arda'dan başka yer isteyebilir
+func _move_go() -> void:
+	if cq_kind() != "go" or quest_ready():
+		return
+	_pick_go(randi())
+	guide = {}
+	guide_t = 0.0
+	toast("Haritada yeni yer işaretlendi")
+	save_game()
 
 
 func bounty_target() -> Vector2:
@@ -2208,7 +2229,10 @@ func _talk_bounty(n: String, pal) -> void:
 		open_dialog(head, txt, _bounty_opts(coin), pal)
 	else:
 		var txt2 := I18N.t(str(b["d"])) + "\n\n" + I18N.t("İlerleme: %d / %d" % [mini(q_cur(), goal), goal]) + "\n" + I18N.t("Ödül: %d altın, %d XP" % [roundi(int(b["coin"]) * (1.0 + 0.1 * (village_lv() - 1))), int(b["xp"])])
-		open_dialog(head, I18N.t(str(b["t"])) + "\n" + txt2, [{"l": "Tamam"}], pal)
+		var bo: Array = [{"l": "Tamam"}]
+		if b["kind"] == "go":
+			bo.append({"l": "Başka bir yer işaretle", "f": _move_go})
+		open_dialog(head, I18N.t(str(b["t"])) + "\n" + txt2, bo, pal)
 
 
 ## Görev hedefini bul (uzak aramalar arka planda yapılır)
@@ -2219,11 +2243,11 @@ func _update_guide(dt: float) -> void:
 		var p: Vector2 = guide_job["out"]["p"]
 		var hint: String = guide_job["hint"]
 		if p != Vector2.INF:
-			guide = {"p": p, "h": guide_job["h"], "hint": "", "t": Vector2i(floori(p.x / TILE), floori((p.y - 22.0) / TILE))}
+			guide = {"p": p, "h": guide_job["h"], "hint": "", "k": guide_job["key"], "t": Vector2i(floori(p.x / TILE), floori((p.y - 22.0) / TILE))}
 			if guide_job["biome"] >= 0:
 				guide.erase("t")
 		else:
-			guide = {"hint": hint}
+			guide = {"hint": hint, "k": guide_job["key"]}
 	if guide.has("e"):
 		var e = guide["e"]
 		if is_instance_valid(e) and e.dying < 0.0:
@@ -2293,11 +2317,23 @@ func _update_guide(dt: float) -> void:
 
 
 func _search(types: Array, r: int, h: float, hint: String, biome: int) -> void:
-	if guide.has("t") and not world.removed.has(guide["t"]) and guide.get("p", Vector2.INF).distance_to(player.position) < r * TILE:
-		return
+	var pp: Vector2 = player.position
+	var key := "%s/%d" % [str(types), biome]
+	if guide.has("t"):
+		if not world.removed.has(guide["t"]) and guide.get("p", Vector2.INF).distance_to(pp) < r * TILE:
+			return
+	elif str(guide.get("k", "")) == key:
+		# sonuç hâlâ geçerli: ancak yeterince yol gidince yeniden ara (boşuna işlemci ve pil harcamasın)
+		var gap := 10.0 * TILE
+		if guide.has("p"):
+			gap = clampf(guide["p"].distance_to(pp) * 0.35, 5.0 * TILE, 25.0 * TILE)
+		if pp.distance_to(guide_from) < gap:
+			return
 	if guide_task != -1:
 		return
-	guide_job = {"t": Vector2i(floori(player.position.x / TILE), floori(player.position.y / TILE)), "types": types, "r": r,
+	guide_from = pp
+	guide_n += 1
+	guide_job = {"t": Vector2i(floori(pp.x / TILE), floori(pp.y / TILE)), "types": types, "r": r, "key": key,
 		"removed": world.removed.duplicate(), "biome": biome, "h": h, "hint": hint, "out": {"done": false, "p": Vector2.INF}}
 	guide_task = WorkerThreadPool.add_task(Callable(world, "search").bind(guide_job))
 
@@ -2535,31 +2571,82 @@ func _do_sleep() -> void:
 func save_game() -> void:
 	if state == "loading" or player == null:
 		return
+	_prune_removed()
 	var rem: Array = []
 	for k in world.removed:
 		rem.append([k.x, k.y, world.removed[k]])
-	var fogz := Marshalls.raw_to_base64(map.fog_data().compress(FileAccess.COMPRESSION_DEFLATE))
+	var fogz: String = map.fog_text()
 	var sp: Vector2 = world.cave + Vector2(0, 40) if in_dungeon else player.position
 	var d := {"v": 2, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
 		"weapon": weapon_i, "owned": owned, "up": up, "lantern": lantern, "house": house_lv, "rest": rest_t,
 		"rod": rod, "farm": farm.save_data(), "boat": boat_owned,
 		"xp": xp, "lvl": lvl, "bn": bn, "bounty": bounty, "stats": stats, "ach": ach.keys(), "gift": gift_day,
 		"qi": qi, "qc": qc, "x": sp.x, "y": sp.y, "removed": rem, "fog": fogz, "fogN": MapS.N, "dg": dg}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(d))
+	_write_save(JSON.stringify(d).to_utf8_buffer())
+
+
+## Büyümüş ağaç ve kayaların "kesildi" kaydını siler (yalnızca ekranda olmayan bölgelerde)
+func _prune_removed() -> void:
+	var old: Array = []
+	for k in world.removed:
+		if world.removed[k] < play_time:
+			var ck := _chunk_key(k)
+			if not chunks.has(ck) and not chunk_jobs.has(ck):
+				old.append(k)
+	for k in old:
+		world.removed.erase(k)
+		world.obj_hp.erase(k)
+
+
+## Kayıt önce ayrı bir dosyaya yazılır, tam yazıldıysa asıl dosyanın yerine geçer; önceki kayıt
+## yedek olarak durur. Telefon tam o anda kapansa bile sağlam bir kayıt kalır.
+func _write_save(buf: PackedByteArray) -> void:
+	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_buffer(buf)
+	f.close()
+	f = FileAccess.open(SAVE_TMP, FileAccess.READ)
+	if f == null:
+		return
+	var n := f.get_length()
+	f.close()
+	if n != buf.size():
+		return   # yer kalmamış olabilir: eski kayda dokunma
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.rename_absolute(SAVE_PATH, SAVE_BAK)
+	if DirAccess.rename_absolute(SAVE_TMP, SAVE_PATH) != OK:
+		f = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+		if f != null:
+			f.store_buffer(buf)
+			f.close()
+
+
+func _read_save(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var js := JSON.new()
+	if js.parse(f.get_as_text()) != OK:
+		return {}
+	var d = js.data
+	if typeof(d) != TYPE_DICTIONARY or not d.has("seed"):
+		return {}
+	return d
+
+
+## Asıl kayıt bozuksa yedeği kullan
+func _best_save() -> Dictionary:
+	var d := _read_save(SAVE_PATH)
+	return d if not d.is_empty() else _read_save(SAVE_BAK)
 
 
 func _load() -> Dictionary:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return {}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if f == null:
-		return {}
-	var d = JSON.parse_string(f.get_as_text())
-	if typeof(d) != TYPE_DICTIONARY or not d.has("seed"):
-		return {}
-	world.setup(int(d["seed"]))
+	var d := _best_save()
+	if not d.is_empty():
+		world.setup(int(d["seed"]))
 	return d
 
 

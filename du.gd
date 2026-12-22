@@ -5,6 +5,11 @@ extends RefCounted
 const OUT := Color(0.11, 0.086, 0.149)
 
 
+## Bu nesne ekranda (ya da hemen kenarında) mı? Uzaktakiler boşuna yeniden çizilmesin.
+static func on_screen(ci: CanvasItem) -> bool:
+	return ci.get_viewport_rect().grow(260.0).has_point(ci.get_global_transform_with_canvas().origin)
+
+
 static func shade(col: Color, f: float) -> Color:
 	if f < 0.0:
 		return Color(col.r * (1.0 + f), col.g * (1.0 + f), col.b * (1.0 + f), col.a)

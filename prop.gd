@@ -30,7 +30,12 @@ func setup(k: int, t: Vector2i, v: int) -> void:
 	shadow.owner_prop = self
 	shadow.z_index = -6
 	add_child(shadow)
-	set_process(k == 6)
+
+
+## Ağaç ve kayalar durağandır: yalnızca sandıklar ve vurulunca sallananlar her karede çalışır.
+## (Godot, düğüm sahneye girerken _process'i kendisi açar; bu yüzden burada kapatılır.)
+func _ready() -> void:
+	set_process(kind == 6 or opened or shake_t > 0.0)
 
 
 func art_name() -> String:

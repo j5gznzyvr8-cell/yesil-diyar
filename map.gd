@@ -14,6 +14,9 @@ var tex: ImageTexture
 var fog: Image
 var fog_tex: ImageTexture
 var fog_dirty := false
+var fog_ver := 0        # keşif her değiştiğinde artar
+var fog_txt := ""
+var fog_txt_ver := -1
 var job := {}
 var task := -1
 var ready := false
@@ -127,6 +130,7 @@ func explore(w: Vector2) -> void:
 			if v > old:
 				fog.set_pixel(x, y, Color(v, v, v))
 				fog_dirty = true
+				fog_ver += 1
 
 
 func flush_fog() -> void:
@@ -135,5 +139,9 @@ func flush_fog() -> void:
 		fog_tex.update(fog)
 
 
-func fog_data() -> PackedByteArray:
-	return fog.get_data()
+## Kayıt dosyası için sıkıştırılmış keşif; yalnızca değiştiyse yeniden sıkıştırılır
+func fog_text() -> String:
+	if fog_txt_ver != fog_ver:
+		fog_txt_ver = fog_ver
+		fog_txt = Marshalls.raw_to_base64(fog.get_data().compress(FileAccess.COMPRESSION_DEFLATE))
+	return fog_txt

@@ -207,7 +207,8 @@ class Enemy:
 		else:
 			scale = Vector2.ONE * (1.25 if elite else 1.0)
 			modulate.a = fade
-		queue_redraw()
+		if DU.on_screen(self):
+			queue_redraw()
 
 	func _draw() -> void:
 		var fl := flash > 0.0 or dying >= 0.0
@@ -366,7 +367,8 @@ class Npc:
 
 	func _process(dt: float) -> void:
 		time += dt
-		queue_redraw()
+		if DU.on_screen(self):
+			queue_redraw()
 
 	func _draw() -> void:
 		var o := {"pal": pal, "dir": face, "walk": 0.0, "moving": false, "time": time + position.x * 0.01, "wave": wave}
@@ -398,7 +400,8 @@ class Item:
 	var t := 0.0
 
 	func _process(_dt: float) -> void:
-		queue_redraw()
+		if DU.on_screen(self):
+			queue_redraw()
 
 	func _draw() -> void:
 		var y := -5.0 - absf(sin(t * 5.0)) * 3.0

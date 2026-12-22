@@ -73,7 +73,8 @@ class Flames:
 	extends Node2D
 
 	func _process(_dt: float) -> void:
-		queue_redraw()
+		if DU.on_screen(self):
+			queue_redraw()
 
 	func _draw() -> void:
 		var t := Time.get_ticks_msec() / 1000.0

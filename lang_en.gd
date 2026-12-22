@@ -185,6 +185,8 @@ const EN := {
 	"+2 hasar, 2 dakika": "+2 damage, 2 minutes",
 	"+# hasar, # dakika": "+# damage, # minutes",
 	"Can doldu, hız arttı": "Health restored, speed up",
+	"Başka bir yer işaretle": "Mark another place",
+	"Haritada yeni yer işaretlendi": "A new place is marked on the map",
 	"Gün #": "Day #",
 	"Anahtar": "Key",
 	"İPUCU": "TIP",

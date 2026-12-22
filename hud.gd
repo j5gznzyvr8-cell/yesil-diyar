@@ -44,6 +44,8 @@ var lic_lines := PackedStringArray()
 var ach_page := 0
 var ach_pops: Array = []
 var banner_q: Array = []
+var act_it = null
+var act_t := 0.0
 
 
 func _ready() -> void:
@@ -232,6 +234,7 @@ func joy_vec() -> Vector2:
 
 func _process(dt: float) -> void:
 	hurt_flash = maxf(0.0, hurt_flash - dt * 2.5)
+	act_t -= dt
 	queue_redraw()
 	map_view.queue_redraw()
 	map_marks.queue_redraw()
@@ -851,9 +854,9 @@ func _quest_box(L: float, iy: float, v: Vector2) -> void:
 	var is_ready: bool = main.quest_ready()
 	var w := minf(244.0, v.x - L - 150.0)
 	panel(L, iy, w, 52, 12)
-	DU.frr(self, L, iy + 8, 3.5, 36, 2, Color("3fbf5f") if is_ready else Color("ffc933"))
-	if main.all_done():
-		panel(L, iy, w, 52, 12)
+	if not main.all_done():
+		DU.frr(self, L, iy + 8, 3.5, 36, 2, Color("3fbf5f") if is_ready else Color("ffc933"))
+	else:
 		DU.frr(self, L, iy + 8, 3.5, 36, 2, Color("9ff7ff"))
 		txt("SERBEST OYUN", Vector2(L + 12, iy + 14), 10, Color("9ff7ff"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 		txt("100/100 görev tamamlandı", Vector2(L + 12, iy + 35), 12, Color("6ff08a"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
@@ -1254,7 +1257,11 @@ func _controls(v: Vector2) -> void:
 	var a: Vector3 = L["atk"]
 	CD.weapon(self, Transform2D(0.0, Vector2(a.x - 6, a.y + 9 + (2.0 if main.attack_held else 0.0))), 0, 0, -PI / 4.0, main._weapon(), 1.25 if main._weapon()["type"] != "spear" else 0.9)
 	draw_set_transform(Vector2.ZERO)
-	var it = main.find_interact()
+	# yakındaki eşya saniyede 10 kez aranır (düğmeye basınca ayrıca taze bakılır)
+	if act_t <= 0.0 or (main.fishing != null and main.fishing.active):
+		act_t = 0.1
+		act_it = main.find_interact()
+	var it = act_it
 	var b: Vector3 = L["act"]
 	_btn(b, Color("5fdc7a") if it != null else Color("5a5f70"), Color("23944a") if it != null else Color("353946"), false)
 	txt(it["label"] if it != null else "El", Vector2(b.x, b.y), 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0, 0, 0, 0.35), true)

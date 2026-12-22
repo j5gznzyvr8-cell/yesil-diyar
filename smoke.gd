@@ -193,6 +193,7 @@ func _run() -> void:
 	await _stage7()
 	await _stage8()
 	await _stage9()
+	await _stage10()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
 	get_tree().quit()
@@ -340,6 +341,72 @@ func _stage9() -> void:
 			stuck += 1
 	_say("dağ eteğinde %d nokta denendi" % tried)
 	_check("dağ eteğinde takılma yok", stuck, 0)
+
+
+## Kayıt yedeği, durağan nesneler, yol arama, ilan işareti ve uzak hedef değiştirme
+func _stage10() -> void:
+	main.player.position = Vector2(0, 120)
+	await _until(func(): return main.chunks.size() > 4, 120)
+	await _until(func(): return false, 10)
+	# ağaç ve kayalar her karede çalışmamalı
+	var busy := 0
+	var total := 0
+	for t in main.prop_at:
+		var p = main.prop_at[t]
+		if is_instance_valid(p) and p.kind != 6:
+			total += 1
+			if p.is_processing():
+				busy += 1
+	_say("durağan nesne: %d" % total)
+	_check("ağaç ve kayalar boşta", busy, 0)
+	# büyümüş ağaçların kaydı silinir, yenisi durur
+	main.world.removed[Vector2i(9000, 9000)] = main.play_time - 5.0
+	main.world.removed[Vector2i(9001, 9000)] = main.play_time + 500.0
+	main.save_game()
+	_check("eski ağaç kaydı silindi", int(main.world.removed.has(Vector2i(9000, 9000))), 0)
+	_check("yeni ağaç kaydı duruyor", int(main.world.removed.has(Vector2i(9001, 9000))), 1)
+	main.world.removed.erase(Vector2i(9001, 9000))
+	# asıl kayıt bozulursa yedekten açılmalı
+	main.inv["coin"] = 77
+	main.save_game()
+	main.save_game()
+	var f := FileAccess.open(main.SAVE_PATH, FileAccess.WRITE)
+	f.store_string("{\"seed\": 12, \"inv")
+	f.close()
+	var d: Dictionary = main._best_save()
+	_check("bozuk kayıt yedekten açıldı", int(d.get("inv", {}).get("coin", -1)), 77)
+	main.save_game()
+	_check("kayıt yeniden sağlam", int(main._read_save(main.SAVE_PATH).get("inv", {}).get("coin", -1)), 77)
+	# ilan işareti ve uzak hedefi değiştirme
+	main.qi = main.QL.size()
+	main.bn = 0
+	while str(main.ProgS.bounty(main.bn, 1)["kind"]) != "go" and main.bn < 89:
+		main.bn += 1
+	main.lvl = 1
+	main.bounty = {}
+	main.qc = 0.0
+	_say("uzak ilan: %s" % main.cq_kind())
+	await _until(func(): return false, 3)
+	_check("Arda'nın işareti ilanda görünüyor", int(main.npcs[0].badge), 1)
+	var p0: Vector2 = main.bounty_target()
+	main._move_go()
+	_check("uzak hedef değişti", int(main.bounty_target() != p0), 1)
+	# yerinde duran oyuncu için yol araması tekrarlanmamalı
+	main.guide_on = true
+	main.rod = 1
+	main.bounty = {"t": "Deneme", "kind": "fish", "goal": 9, "d": "", "coin": 1, "xp": 1}
+	main.guide = {}
+	main.guide_t = 0.0
+	var ok: bool = await _until(_fish_guide_done, 700)
+	_check("yol araması bitti", int(ok), 1)
+	var n0: int = main.guide_n
+	await _until(func(): return false, 90)
+	_check("dururken yeniden arama yok", main.guide_n - n0, 0)
+
+
+func _fish_guide_done() -> bool:
+	OS.delay_msec(8)   # arama ayrı iş parçacığında; ona gerçek zaman tanı
+	return str(main.guide.get("k", "")).ends_with("/1")
 
 
 func _key(k: int, down: bool) -> void:

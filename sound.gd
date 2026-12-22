@@ -11,10 +11,12 @@ const SFX := ["savur", "vurus", "hasar", "olum_balcik", "olum_golge", "olum_gole
 const AMB := ["ates", "yagmur", "kus", "cirgir", "dalga", "magara"]
 ## Ortam seslerinin kendi seviyeleri (dB)
 const AMB_GAIN := {"ates": 4.0, "yagmur": -5.0, "kus": -9.0, "cirgir": -13.0, "dalga": -8.0, "magara": -4.0}
+const MUS := ["koy", "gunduz", "gece", "zindan", "boss"]
 const FADE_TIME := 3.0
 
 var main
 var streams := {}
+var tracks := {}
 var pool: Array = []
 var pool_i := 0
 var amb := {}
@@ -52,6 +54,12 @@ func _ready() -> void:
 		add_child(p)
 		amb[n] = p
 		amb_level[n] = 0.0
+	# müzikler baştan yüklenir; parça değişirken oyun takılmaz
+	for n in MUS:
+		var s = load("res://mus_%s.ogg" % n)
+		if s is AudioStreamOggVorbis:
+			s.loop = true
+		tracks[n] = s
 	mus_new = AudioStreamPlayer.new()
 	mus_new.bus = "Muzik"
 	add_child(mus_new)
@@ -176,10 +184,7 @@ func _process(dt: float) -> void:
 		mus_old.stream = old_stream
 		if old_stream != null:
 			mus_old.play(old_pos)
-		var s = load("res://mus_%s.ogg" % want)
-		if s is AudioStreamOggVorbis:
-			s.loop = true
-		mus_new.stream = s
+		mus_new.stream = tracks.get(want)
 		mus_new.play()
 		fade = 0.0 if old_stream != null else 1.0
 	fade = minf(1.0, fade + dt / FADE_TIME)
