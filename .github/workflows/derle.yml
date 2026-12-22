@@ -1,4 +1,5 @@
-# Her gönderimde betikler denetlenir ve Android APK'sı derlenir; iPhone IPA'sı elle başlatılınca derlenir.
+# Her gönderimde betikler denetlenir ve Android APK'sı derlenir; iPhone IPA'sı elle başlatılınca
+# ya da Apple anahtarları eklendiyse kendiliğinden derlenir.
 # Sonuçlar: GitHub → Actions → son çalıştırma → "Artifacts" bölümünden indirilir.
 name: Derle
 
@@ -110,6 +111,14 @@ jobs:
           printf '%s' "${GODOT_VERSION}.stable" > android/.build_version
           chmod +x android/build/gradlew || true
 
+      # İndirilen Android parçaları saklanır; her derlemede yeniden indirilmez
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ env.GODOT_VERSION }}-${{ env.ADMOB_VERSION }}
+
       - name: Android APK
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/debug.keystore
@@ -125,9 +134,14 @@ jobs:
               'export/android/debug_keystore_user = "androiddebugkey"' \
               'export/android/debug_keystore_pass = "android"' > ~/.config/godot/$f
           done
-          set +e
-          godot --headless --verbose --path . --export-debug "Android" build/YesilDiyar.apk > export.log 2>&1
-          set -e
+          # İndirme sunucusu yoğunsa (429 gibi) bekleyip yeniden dene; başka hatalarda hemen dur
+          for i in 1 2 3 4; do
+            godot --headless --verbose --path . --export-debug "Android" build/YesilDiyar.apk > export.log 2>&1 || true
+            if [ -f build/YesilDiyar.apk ]; then break; fi
+            if [ $i = 4 ] || ! grep -q -E "status code (429|5[0-9][0-9])|Could not (GET|HEAD) |timed out|Connection reset" export.log; then break; fi
+            echo "İndirme sunucusu yanıt vermedi, $((i * 60)) sn sonra yeniden denenecek ($i. deneme)"
+            sleep $((i * 60))
+          done
           grep -v -E "^(Loading|TextServer|Using|  )" export.log | tail -60 || true
           if [ ! -f build/YesilDiyar.apk ]; then
             {
