@@ -176,6 +176,11 @@ var inv_prev := {}
 var ACHL: Array = ProgS.ACH
 var ads = null            # ödüllü reklamlar (ads.gd)
 var gift_day := ""        # günlük hediyenin son alındığı gün
+var gift_n := 0           # o gün alınan hediye sayısı
+var ad_wait := 600.0      # ödüllü geçiş reklamına kalan en az süre (sn)
+var offer := ""           # molada önerilecek reklam: "boss" ya da "gecis"
+var offer_t := 0.0
+var boss_bonus := 0       # yenilen boss'un ikiye katlanabilecek altını
 var kb := Vector2.ZERO
 var atk_cd := 0.0
 var hit_t := 0.0
@@ -303,28 +308,184 @@ func ads_ok() -> bool:
 
 ## Reklamı gösterir, sonuna kadar izlenirse on_reward çağrılır.
 ## Reklam boyunca açık duran konuşma penceresi oyunu durdurur.
-func watch_ad(on_reward: Callable, thanks: String) -> void:
+## next: reklamdan sonraki pencerenin düğmeleri (boşsa yalnızca "Tamam")
+func watch_ad(on_reward: Callable, thanks: String, next: Array = []) -> void:
 	if not ads_ok():
-		open_dialog("Reklam", "Şu an gösterilecek reklam yok. Biraz sonra yeniden dene.", [{"l": "Tamam"}])
+		open_dialog("Reklam", "Şu an gösterilecek reklam yok. Biraz sonra yeniden dene.", next if not next.is_empty() else [{"l": "Tamam"}])
 		return
 	open_dialog("Reklam", "Reklam açılıyor…", [{"l": "Kapat"}])
-	ads.show_rewarded(_ad_done.bind(on_reward, thanks))
+	ads.show_rewarded(_ad_done.bind(on_reward, thanks, next))
 
 
-func _ad_done(ok: bool, on_reward: Callable, thanks: String) -> void:
+func _ad_done(ok: bool, on_reward: Callable, thanks: String, next: Array) -> void:
+	ad_wait = maxf(ad_wait, AD_GAP)
+	var opts: Array = next if not next.is_empty() else [{"l": "Tamam"}]
 	if ok:
 		on_reward.call()
 		snd.play("satin", null, 0.0, 0.0)
 		haptic(40)
 		save_game()
-		open_dialog("Teşekkürler!", thanks, [{"l": "Tamam"}])
+		open_dialog("Teşekkürler!", thanks, opts)
 	else:
-		open_dialog("Reklam", "Reklam sonuna kadar izlenmedi, ödül verilmedi.", [{"l": "Tamam"}])
+		open_dialog("Reklam", "Reklam sonuna kadar izlenmedi, ödül verilmedi.", opts)
 
 
-## Tolga'nın günlük hediyesi: gerçek takvimde günde bir kez
+# ------------------------------------------------------------ molalarda reklam önerisi
+const AD_GAP := 300.0        # iki reklam arasında en az 5 dakika
+const GECIS_COIN := 50
+
+
+func set_offer(w: String) -> void:
+	offer = w
+	offer_t = 0.7
+
+
+## Mağaradan çıkınca ya da sabah olunca: boss ganimetini katlama ya da ödüllü geçiş reklamı
+func _update_offer(dt: float) -> void:
+	ad_wait = maxf(0.0, ad_wait - dt)
+	if dialog != null and dialog.has("cd"):
+		_tick_gecis(dt)
+		return
+	if offer == "" or dialog != null or shop != null or map_open or sleep_fx != null or trans != null or player.dying > 0.0:
+		return
+	offer_t -= dt
+	if offer_t > 0.0:
+		return
+	offer = ""
+	for e in enemies:
+		if is_instance_valid(e) and e.dying < 0.0 and e.position.distance_to(player.position) < 260.0:
+			return   # savaşın ortasında asla
+	if boss_bonus > 0:
+		var n := boss_bonus
+		boss_bonus = 0
+		if ads_ok():
+			open_dialog("Boss ganimeti", "Muhafızın hazinesinden %d altın aldın. Reklam izlersen bir o kadar daha senin olur." % n,
+				[{"l": "Reklam izle: +%d altın" % n, "f": watch_ad.bind(_add_coin.bind(n), "%d altın kazandın." % n)}, {"l": "Hayır, teşekkürler"}])
+			return
+	if ad_wait <= 0.0 and ads != null and ads.gecis_ready():
+		_offer_gecis()
+
+
+## AdMob kuralı: ödüllü geçiş reklamından önce ödülü söyleyen ve vazgeçme düğmesi olan tanıtım
+func _offer_gecis() -> void:
+	ad_wait = AD_GAP
+	open_dialog("Mola ödülü", _gecis_text(5), [{"l": "Hemen izle", "f": _start_gecis}, {"l": "Geç"}])
+	dialog["cd"] = 5.0
+
+
+func _gecis_text(s: int) -> String:
+	return I18N.t("Reklam %d saniye sonra başlıyor. Ödülün: %d altın." % [s, GECIS_COIN]) + "\n" + I18N.t("İstemiyorsan Geç'e bas.")
+
+
+func _tick_gecis(dt: float) -> void:
+	dialog["cd"] -= dt
+	if dialog["cd"] <= 0.0:
+		_start_gecis()
+	else:
+		dialog["text"] = _gecis_text(ceili(dialog["cd"]))
+
+
+func _start_gecis() -> void:
+	dialog = null
+	if ads == null or not ads.gecis_ready():
+		return
+	open_dialog("Reklam", "Reklam açılıyor…", [{"l": "Kapat"}])
+	ads.show_gecis(_ad_done.bind(_add_coin.bind(GECIS_COIN), "%d altın kazandın." % GECIS_COIN, []))
+
+
+# ------------------------------------------------------------ eksiği reklamla tamamlama
+const AD_MAT := {"wood": 15, "stone": 10}     # bir reklamın verdiği en çok malzeme
+
+
+## Bir reklamın verdiği en çok altın
+func ad_coin() -> int:
+	return 60 + lvl * 10
+
+
+func _give(d: Dictionary) -> void:
+	for k in d:
+		inv[k] += int(d[k])
+
+
+## {"wood": 3, "coin": 20} → "3 odun, 20 altın"
+func _list(d: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for k in d:
+		var nm: String = "altın" if k == "coin" else ("balık" if str(k).begins_with("fish_") else str(ITEM_NAMES[k]))
+		parts.append(str(int(d[k])) + " " + I18N.t(nm))
+	return ", ".join(parts)
+
+
+## "Eksiğin var" penceresi: need eksikler, give reklamın vereceği, back geri dönüş düğmesi
+func _short_dialog(need: Dictionary, give: Dictionary, back: Dictionary) -> void:
+	var g := _list(give)
+	open_dialog("Eksiğin var", I18N.t("Eksik:") + " " + _list(need) + "\n" + I18N.t("Reklam izlersen kazanacağın:") + " " + g,
+		[{"l": "Reklam izle ve al", "f": watch_ad.bind(_give.bind(give), I18N.t("Kazandın:") + " " + g, [back, {"l": "Kapat"}])}, back, {"l": "Kapat"}])
+
+
+func _back_to_shop(tab: int) -> void:
+	open_shop()
+	shop["tab"] = tab
+
+
+## Altın yetmedi: dükkânı kapatıp reklam öner. Reklam yoksa false döner.
+func _short_coin(cost: int) -> bool:
+	if not ads_ok():
+		return false
+	var miss := cost - int(inv["coin"])
+	var tab := int(shop["tab"])
+	close_shop()
+	_short_dialog({"coin": miss}, {"coin": mini(miss, ad_coin())}, {"l": "Dükkâna dön", "f": _back_to_shop.bind(tab)})
+	return true
+
+
+func _short_house() -> void:
+	var nx: Dictionary = HOUSE_LV[house_lv + 1]
+	var need := {}
+	var give := {}
+	for k in ["wood", "stone", "coin"]:
+		var m: int = int(nx[k]) - int(inv[k])
+		if m > 0:
+			need[k] = m
+			give[k] = mini(m, ad_coin() if k == "coin" else int(AD_MAT[k]))
+	if need.is_empty() or not ads_ok():
+		_talk_home()
+		return
+	_short_dialog(need, give, {"l": "Eve dön", "f": _talk_home})
+
+
+func _short_craft(i: int) -> void:
+	var nd: Dictionary = RECIPES[i]["need"]
+	var give := {}
+	for k in nd:
+		var m: int = int(nd[k]) - have(str(k))
+		if m > 0:
+			give["fish_sazan" if k == "fish" else k] = m
+	close_shop()
+	_short_dialog(give, give, {"l": "Masaya dön", "f": open_bag.bind(true, 1)})
+
+
+## Odun ve taş görevlerinde Arda'nın penceresine eklenen düğme
+func _mat_opts(kind: String, goal: int) -> Array:
+	if not AD_MAT.has(kind) or not ads_ok():
+		return []
+	var n: int = mini(goal - int(inv[kind]), int(AD_MAT[kind]))
+	if n <= 0:
+		return []
+	var give := {kind: n}
+	return [{"l": I18N.t("Reklam izle:") + " +" + _list(give), "f": watch_ad.bind(_give.bind(give), I18N.t("Kazandın:") + " " + _list(give), [{"l": "Arda'ya dön", "f": _talk_arda}, {"l": "Kapat"}])}]
+
+
+## Tolga'nın günlük hediyesi: gerçek takvimde günde üç kez
+const GIFT_MAX := 3
+
+
+func gift_left() -> int:
+	return GIFT_MAX if gift_day != Time.get_date_string_from_system() else GIFT_MAX - gift_n
+
+
 func gift_ready() -> bool:
-	return gift_day != Time.get_date_string_from_system()
+	return gift_left() > 0
 
 
 func gift_coin() -> int:
@@ -332,7 +493,11 @@ func gift_coin() -> int:
 
 
 func _take_gift(n: int) -> void:
-	gift_day = Time.get_date_string_from_system()
+	var today := Time.get_date_string_from_system()
+	if gift_day != today:
+		gift_day = today
+		gift_n = 0
+	gift_n += 1
 	inv["coin"] += n
 	inv["iksir"] += 1
 
@@ -1053,6 +1218,7 @@ func _process(dt: float) -> void:
 			_game_step(dt)
 	if shop != null and shop["msg_t"] > 0.0:
 		shop["msg_t"] -= dt
+	_update_offer(dt)
 	_update_npcs()
 	_camera()
 	if not in_dungeon:
@@ -1635,6 +1801,8 @@ func _death_dialog() -> void:
 		if in_dungeon:
 			_exit_dungeon_now()
 		inv["coin"] -= lost
+		boss_bonus = 0
+		offer = ""
 		hp = max_hp
 		player.position = WorldS.SPAWN
 		_update_chunks(true, WorldS.SPAWN)
@@ -2146,7 +2314,9 @@ func _talk_arda() -> void:
 			inv["wood"] -= goal
 		elif q["kind"] == "stone":
 			inv["stone"] -= goal
+		var c0 := int(inv["coin"])
 		var r := _reward(qi)
+		var won := int(inv["coin"]) - c0
 		add_xp(80 + qi * 30)
 		qi += 1
 		qc = 0.0
@@ -2160,11 +2330,11 @@ func _talk_arda() -> void:
 		save_game()
 		if qi >= QUESTS.size():
 			hud.show_banner("HİKÂYE TAMAMLANDI", "Yeşil Diyar kurtuldu!")
-			open_dialog(n, I18N.t("Harika iş! Son görevi de tamamladın.") + "\n\n" + I18N.t("Ödülün:") + " " + I18N.t(r) + "\n\n" + I18N.t(ENDING), [{"l": "İlan Panosu'nu göster", "f": _talk_arda}], pal)
+			open_dialog(n, I18N.t("Harika iş! Son görevi de tamamladın.") + "\n\n" + I18N.t("Ödülün:") + " " + I18N.t(r) + "\n\n" + I18N.t(ENDING), _quest_opts("İlan Panosu'nu göster", won), pal)
 			return
-		open_dialog(n, I18N.t("Harika iş! \"%s\" görevini tamamladın.").replace("%s", I18N.t(str(q["t"]))) + "\n\n" + I18N.t("Ödülün:") + " " + I18N.t(r), [{"l": "Sıradaki görev", "f": _talk_arda}], pal)
+		open_dialog(n, I18N.t("Harika iş! \"%s\" görevini tamamladın.").replace("%s", I18N.t(str(q["t"]))) + "\n\n" + I18N.t("Ödülün:") + " " + I18N.t(r), _quest_opts("Sıradaki görev", won), pal)
 	else:
-		open_dialog(I18N.t(n) + " · " + I18N.t(str(q["t"])), I18N.t(str(q["d"])) + "\n\n" + I18N.t("İlerleme: %d / %d" % [mini(q_cur(), goal), goal]), [{"l": "Tamam"}], pal)
+		open_dialog(I18N.t(n) + " · " + I18N.t(str(q["t"])), I18N.t(str(q["d"])) + "\n\n" + I18N.t("İlerleme: %d / %d" % [mini(q_cur(), goal), goal]), [{"l": "Tamam"}] + _mat_opts(str(q["kind"]), goal), pal)
 
 
 const ENDING := "Kadim Muhafız yenildi, tarlalar bereketli, köy güvende. Diyarı sen kurtardın!\n\nAma macera burada bitmiyor: köy büyüdükçe yeni işler çıkacak, mağara derinleştikçe yaratıklar güçlenecek. İlan Panosu artık açık; her işin ödülü bir öncekinden büyük. Panodaki 90 ilanı bitiren, diyarın efsanesi olur."
@@ -2175,6 +2345,15 @@ const FINALE := "İnanılmaz! Yüz görevin hepsini bitirdin. Köyün şarkılar
 
 func _final_stats() -> String:
 	return I18N.t("Seviye %d  •  Gün %d  •  %d düşman  •  %d balık  •  Başarım %d/%d" % [lvl, day_num(), int(stats["kills"]), int(stats["fish"]), ach_count(), ACHL.size()])
+
+
+## Altın veren hikâye görevlerinde ödülü ikiye katlama
+func _quest_opts(label: String, won: int) -> Array:
+	var go := {"l": label, "f": _talk_arda}
+	var opts: Array = [go]
+	if won > 0 and ads_ok():
+		opts.append({"l": "Reklam izle: +%d altın" % won, "f": watch_ad.bind(_add_coin.bind(won), "%d altın kazandın." % won, [go])})
+	return opts
 
 
 ## İlan ödülünden sonra: istersen reklam izleyip altını ikiye katla
@@ -2229,7 +2408,7 @@ func _talk_bounty(n: String, pal) -> void:
 		open_dialog(head, txt, _bounty_opts(coin), pal)
 	else:
 		var txt2 := I18N.t(str(b["d"])) + "\n\n" + I18N.t("İlerleme: %d / %d" % [mini(q_cur(), goal), goal]) + "\n" + I18N.t("Ödül: %d altın, %d XP" % [roundi(int(b["coin"]) * (1.0 + 0.1 * (village_lv() - 1))), int(b["xp"])])
-		var bo: Array = [{"l": "Tamam"}]
+		var bo: Array = [{"l": "Tamam"}] + _mat_opts(str(b["kind"]), goal)
 		if b["kind"] == "go":
 			bo.append({"l": "Başka bir yer işaretle", "f": _move_go})
 		open_dialog(head, I18N.t(str(b["t"])) + "\n" + txt2, bo, pal)
@@ -2358,6 +2537,8 @@ func _shop_msg(t: String, c: Color) -> void:
 
 func _pay(cost: int) -> bool:
 	if inv["coin"] < cost:
+		if _short_coin(cost):
+			return false
 		_shop_msg("Yeterli altının yok", Color("ff7b8a"))
 		snd.play("tik", null, 0.0, 0.0)
 		haptic(30)
@@ -2413,7 +2594,7 @@ func shop_action(a: Dictionary) -> void:
 			if gift_ready() and ads_ok():
 				var gn := gift_coin()
 				close_shop()
-				watch_ad(_take_gift.bind(gn), "Günün hediyesi: %d altın ve 1 Şifa İksiri." % gn)
+				watch_ad(_take_gift.bind(gn), "Günün hediyesi: %d altın ve 1 Şifa İksiri." % gn, [{"l": "Dükkâna dön", "f": _back_to_shop.bind(2)}, {"l": "Kapat"}])
 			return
 		"lantern":
 			if _pay(80):
@@ -2492,7 +2673,7 @@ func _talk_home() -> void:
 	if house_lv < 3:
 		var nx: Dictionary = HOUSE_LV[house_lv + 1]
 		var can: bool = inv["wood"] >= nx["wood"] and inv["stone"] >= nx["stone"] and inv["coin"] >= nx["coin"]
-		opts.append({"l": "%s yap (%d odun, %d taş, %d altın)" % [nx["name"], nx["wood"], nx["stone"], nx["coin"]], "disabled": not can, "f": upgrade_house})
+		opts.append({"l": "%s yap (%d odun, %d taş, %d altın)" % [nx["name"], nx["wood"], nx["stone"], nx["coin"]], "disabled": not can and not ads_ok(), "f": upgrade_house if can else _short_house})
 	opts.append({"l": "Çalışma masası (yemek, iksir, olta)", "f": open_bag.bind(true, 1)})
 	opts.append({"l": "Kapat"})
 	open_dialog(I18N.t("Evin") + " · " + I18N.t(str(L["name"])), text, opts)
@@ -2536,6 +2717,7 @@ func _update_sleep(dt: float) -> void:
 		_do_sleep()
 	if sleep_fx["t"] >= 3.3:
 		sleep_fx = null
+		set_offer("gecis")
 		toast("Günaydın! · Gün %d" % day_num())
 
 
@@ -2580,7 +2762,7 @@ func save_game() -> void:
 	var d := {"v": 2, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
 		"weapon": weapon_i, "owned": owned, "up": up, "lantern": lantern, "house": house_lv, "rest": rest_t,
 		"rod": rod, "farm": farm.save_data(), "boat": boat_owned,
-		"xp": xp, "lvl": lvl, "bn": bn, "bounty": bounty, "stats": stats, "ach": ach.keys(), "gift": gift_day,
+		"xp": xp, "lvl": lvl, "bn": bn, "bounty": bounty, "stats": stats, "ach": ach.keys(), "gift": gift_day, "giftn": gift_n,
 		"qi": qi, "qc": qc, "x": sp.x, "y": sp.y, "removed": rem, "fog": fogz, "fogN": MapS.N, "dg": dg}
 	_write_save(JSON.stringify(d).to_utf8_buffer())
 
@@ -2684,6 +2866,8 @@ func _apply_save(d: Dictionary) -> void:
 	lvl = clampi(int(d.get("lvl", 1)), 1, ProgS.MAX_LVL)
 	xp = maxi(0, int(d.get("xp", 0)))
 	gift_day = str(d.get("gift", ""))
+	gift_n = maxi(0, int(d.get("giftn", 1)))
+	ad_wait = AD_GAP
 	bn = maxi(0, int(d.get("bn", 0)))
 	var sb = d.get("bounty", {})
 	if typeof(sb) == TYPE_DICTIONARY and sb.has("kind"):
@@ -2810,6 +2994,9 @@ func craft(i: int) -> void:
 		return
 	if id == "olta2" and rod >= 2:
 		return
+	if not can_craft(i) and ads_ok():
+		_short_craft(i)
+		return
 	if not can_craft(i):
 		_shop_msg("Malzeme eksik", Color("ff7b8a"))
 		snd.play("tik", null, 0.0, 0.0)
@@ -2874,7 +3061,11 @@ func _ask_cave() -> void:
 	var txt := "Kayaların arasından soğuk bir rüzgâr esiyor. Derinlerden ağır bir homurtu geliyor…\n\nİçeride kapıları kilitlenen odalar ve diken tuzakları var. Canın azalırsa böğürtlen ye."
 	if int(dg["depth"]) > 1:
 		txt = I18N.t("Mağaranın %d. katına inen yol açık. Her kat bir öncekinden daha tehlikeli; ödüller de daha büyük." % int(dg["depth"]))
-	open_dialog("Kadim Mağara", txt, [{"l": "Gir", "f": enter_dungeon}, {"l": "Vazgeç"}])
+	var go: Array = [{"l": "Gir", "f": enter_dungeon}, {"l": "Vazgeç"}]
+	var opts := go.duplicate()
+	if ads_ok():
+		opts.insert(1, {"l": "Reklam izle: 1 Şifa İksiri", "f": watch_ad.bind(_give.bind({"iksir": 1}), "1 Şifa İksiri kazandın. Mağarada zorlanınca çantandan kullan.", go)})
+	open_dialog("Kadim Mağara", txt, opts)
 
 
 ## Karararak geçiş: ekran kararınca f çağrılır
@@ -2907,6 +3098,8 @@ func _do_enter() -> void:
 		for k in ["key", "door", "boss", "chest"]:
 			dg[k] = false
 	in_dungeon = true
+	boss_bonus = 0
+	offer = ""
 	terrain_layer.visible = false
 	life.visible = false
 	life.birds.clear()
@@ -2933,6 +3126,7 @@ func leave_dungeon() -> void:
 
 func _do_leave() -> void:
 	_exit_dungeon_now()
+	set_offer("gecis")
 	player.position = world.cave + Vector2(0, 40)
 	player.dir = PI / 2.0
 	_snap_cam()

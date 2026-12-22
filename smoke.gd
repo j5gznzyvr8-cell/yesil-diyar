@@ -292,7 +292,104 @@ func _stage8() -> void:
 	await _watch_mock()
 	_check("günlük hediye altını", int(main.inv["coin"]), 400 + n)
 	_check("günlük hediye iksiri", int(main.inv["iksir"]), ik + 1)
-	_check("hediye bir kez alınır", int(main.gift_ready()), 0)
+	_check("hediyeden iki tane kaldı", main.gift_left(), 2)
+	main.gift_n = 3
+	_check("günde üçten fazla hediye yok", int(main.gift_ready()), 0)
+	await _stage8b()
+
+
+## Yeni reklam yerleri: eksik tamamlama, görev, mağara, boss ve ödüllü geçiş
+func _stage8b() -> void:
+	# altın yetmeyince
+	if not await _ad_ready():
+		return
+	main.inv["coin"] = 5
+	main.open_shop()
+	main.shop_action({"act": "berries"})
+	_check("altın yetmeyince pencere", main.dialog["opts"].size(), 3)
+	main.choose(main.dialog["opts"][0])
+	await _watch_mock()
+	_check("eksik altın tamamlandı", int(int(main.inv["coin"]) >= 10), 1)
+	# ev malzemesi
+	if not await _ad_ready():
+		return
+	main.house_lv = 1
+	main.inv["wood"] = 20
+	main.inv["stone"] = 0
+	main.inv["coin"] = 40
+	main._talk_home()
+	main.choose(main.dialog["opts"][1])
+	main.choose(main.dialog["opts"][0])
+	await _watch_mock()
+	_check("eksik odun tamamlandı", int(main.inv["wood"]), 25)
+	_check("eksik taş tamamlandı", int(main.inv["stone"]), 10)
+	main._talk_home()
+	main.choose(main.dialog["opts"][1])
+	_check("ev reklamdan sonra yükseldi", main.house_lv, 2)
+	# üretim malzemesi
+	if not await _ad_ready():
+		return
+	main.inv["berry"] = 1
+	main.inv["gel"] = 0
+	main.open_bag(true, 1)
+	await _until(func(): return false, 3)
+	main.shop_action({"act": "craft", "i": 0})
+	main.choose(main.dialog["opts"][0])
+	await _watch_mock()
+	_check("eksik üretim malzemesi tamamlandı", int(main.can_craft(0)), 1)
+	# odun görevi, hikâye altını, mağara iksiri
+	if not await _ad_ready():
+		return
+	main.inv["wood"] = 0
+	main.choose(main._mat_opts("wood", 40)[0])
+	await _watch_mock()
+	_check("görev odunu", int(main.inv["wood"]), 15)
+	if not await _ad_ready():
+		return
+	main.inv["coin"] = 100
+	main.choose(main._quest_opts("Sıradaki görev", 40)[1])
+	await _watch_mock()
+	_check("görev altını ikiye katlandı", int(main.inv["coin"]), 140)
+	if not await _ad_ready():
+		return
+	var ik: int = main.inv["iksir"]
+	main._ask_cave()
+	main.choose(main.dialog["opts"][1])
+	await _watch_mock()
+	_check("mağara iksiri", int(main.inv["iksir"]), ik + 1)
+	# boss ganimeti
+	if not await _ad_ready():
+		return
+	main.shop = null
+	main.inv["coin"] = 100
+	main.boss_bonus = 60
+	main.set_offer("gecis")
+	main.offer_t = 0.0
+	main._update_offer(0.01)
+	_check("boss ganimeti penceresi", main.dialog["opts"].size() if main.dialog != null else 0, 2)
+	if main.dialog == null:
+		return
+	main.choose(main.dialog["opts"][0])
+	await _watch_mock()
+	_check("boss altını ikiye katlandı", int(main.inv["coin"]), 160)
+	# ödüllü geçiş: bekleme süresi, vazgeçme ve geri sayımla başlama
+	var gok: bool = await _until(func(): return main.ads.gecis_ready(), 600)
+	_check("ödüllü geçiş yüklendi", int(gok), 1)
+	if not gok:
+		return
+	main.inv["coin"] = 100
+	main.set_offer("gecis")
+	main.offer_t = 0.0
+	main._update_offer(0.01)
+	_check("5 dakika dolmadan çıkmaz", int(main.dialog != null), 0)
+	main._offer_gecis()
+	main.choose(main.dialog["opts"][1])
+	_check("Geç deyince reklam açılmaz", int(main.ads.showing), 0)
+	main._offer_gecis()
+	main.dialog["smoke"] = true
+	main.dialog["cd"] = 0.3
+	await _watch_mock("PoingGodotAdMobRewardedInterstitialAd")
+	_check("ödüllü geçiş altını", int(main.inv["coin"]), 100 + main.GECIS_COIN)
 
 
 func _check(what: String, got: int, want: int) -> void:
@@ -310,9 +407,9 @@ func _ad_ready() -> bool:
 	return ok
 
 
-func _watch_mock() -> void:
+func _watch_mock(what: String = "PoingGodotAdMobRewardedAd") -> void:
 	var F = load("res://addons/admob/internal/mock/mock_admob_factory.gd")
-	var m = F.get_mock_plugin("PoingGodotAdMobRewardedAd")
+	var m = F.get_mock_plugin(what)
 	await _until(func(): return m._active_uid != -1 and m._timer_active, 60)
 	m._time_elapsed = 7.9
 	await _until(func(): return m._reward_earned, 60)

@@ -869,6 +869,7 @@ func _boss_finish() -> void:
 	var per := 2 + (depth - 1)
 	for i in 30:
 		main._drop("coin", bp, per)
+	main.boss_bonus = 30 * per
 	main._drop("heart", bp, 1)
 	var gain := ""
 	if depth == 1:

@@ -79,6 +79,11 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - *Hakkında:* Sürüm, kısa tanıtım, Gizlilik Politikası ve Lisanslar düğmeleri. Oyun motorunun lisansı yalnızca Lisanslar sayfasında yazar.
 - *Android geri tuşu:* Açık pencereyi kapatır, oyunu duraklatır, açılış ekranında çıkar.
 
+**Reklam yerleri (1.0):**
+- *Oyuncu isterse:* bayılınca altını geri alma, ilan ve altın veren hikâye görevlerinde ödülü katlama, boss ganimetini katlama, mağaraya girerken iksir, Market'te günde üç hediye.
+- *Eksik tamamlama:* dükkânda altın, evde odun/taş/altın, çalışma masasında malzeme, odun ve taş görevlerinde malzeme. Bir reklam en çok 15 odun, 10 taş ve 60 + seviye × 10 altın verir.
+- *Ödüllü geçiş:* mağaradan çıkınca ve sabah olunca, "Geç" düğmeli 5 saniyelik tanıtımdan sonra 50 altın. İki reklam arasında en az 5 dakika. Gerçek kodlar `ads.gd` içindeki `UNITS_GECIS`'e yazılır.
+
 **Sürüm 1.0 (mağazadaki ilk sürüm):** Aşağıdaki 1.2.2 ile aynı oyundur; yalnızca sürüm adı mağaza için 1.0 yapıldı.
 
 **Sürüm 1.2.2 (deneme):**

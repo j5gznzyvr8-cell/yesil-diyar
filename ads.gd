@@ -1,7 +1,8 @@
 extends Node
 ## Ödüllü reklamlar (Google AdMob, Poing Studios eklentisi). Eklentiyi GitHub derlemesi indirir;
 ## eklenti yoksa main.gd bu dosyayı hiç yüklemez ve oyun reklamsız çalışır.
-## Reklam yalnızca oyuncu isteyip düğmeye basınca gösterilir.
+## Ödüllü reklam oyuncu düğmeye basınca açılır. Ödüllü geçiş reklamı yalnızca molalarda, "Geç"
+## düğmesi olan 5 saniyelik bir tanıtımdan sonra gösterilir (AdMob kuralı).
 
 ## Yayına çıkana kadar true kalmalı: Google'ın test reklamları gösterilir.
 ## Gerçek reklamlara kendin tıklarsan AdMob hesabı kapanabilir.
@@ -10,18 +11,99 @@ const TEST_ADS := true
 const UNITS := {"Android": "ca-app-pub-9762526867974155/8400753554", "iOS": "ca-app-pub-9762526867974155/3148426878"}
 const TEST_UNITS := {"Android": "ca-app-pub-3940256099942544/5224354917", "iOS": "ca-app-pub-3940256099942544/1712485313"}
 
-const EXPIRE := 3000.0      # reklam bir saatte bayatlar; 50 dakikada yenilenir
+## Ödüllü geçiş reklamı (mağara çıkışı, sabah). Gerçek kodlar AdMob'dan alınınca buraya yazılır;
+## boş kaldıkça yayın sürümünde bu tür hiç gösterilmez.
+const UNITS_GECIS := {"Android": "", "iOS": ""}
+const TEST_UNITS_GECIS := {"Android": "ca-app-pub-3940256099942544/5354046379", "iOS": "ca-app-pub-3940256099942544/6978759866"}
+
+
+## Bir reklam türünün yüklenmesi ve gösterilmesi
+class Slot extends RefCounted:
+	const EXPIRE := 3000.0      # reklam bir saatte bayatlar; 50 dakikada yenilenir
+
+	var inter := false          # true: ödüllü geçiş, false: ödüllü
+	var unit := ""
+	var on := false
+	var loading := false
+	var ad = null
+	var loader = null
+	var ad_t := 0.0
+	var load_t := 0.0
+	var retry_t := -1.0
+	var retry_n := 0
+	var on_close := Callable()
+
+	func load_ad() -> void:
+		if unit == "" or not on or loading or ad != null:
+			return
+		loading = true
+		load_t = 0.0
+		retry_t = -1.0
+		if inter:
+			var ci := RewardedInterstitialAdLoadCallback.new()
+			ci.on_ad_loaded = _loaded
+			ci.on_ad_failed_to_load = _load_failed
+			var li := RewardedInterstitialAdLoader.new()
+			loader = li
+			li.load(unit, AdRequest.new(), ci)
+		else:
+			var cr := RewardedAdLoadCallback.new()
+			cr.on_ad_loaded = _loaded
+			cr.on_ad_failed_to_load = _load_failed
+			var lr := RewardedAdLoader.new()
+			loader = lr
+			lr.load(unit, AdRequest.new(), cr)
+
+	func _loaded(a) -> void:
+		loading = false
+		retry_n = 0
+		ad = a
+		ad_t = 0.0
+		ad.full_screen_content_callback.on_ad_dismissed_full_screen_content = _dismissed
+		ad.full_screen_content_callback.on_ad_failed_to_show_full_screen_content = _show_failed
+
+	## İnternet yoksa ya da reklam bulunamazsa giderek seyrelen aralıklarla yeniden dener
+	func _load_failed(_e) -> void:
+		loading = false
+		retry_n += 1
+		retry_t = minf(30.0 * pow(2.0, float(retry_n - 1)), 600.0)
+
+	## Ödül haberi kapanıştan az sonra gelebilir; bu yüzden kısa bir süre beklenir
+	func _dismissed() -> void:
+		on_close.call(0.4)
+
+	func _show_failed(_e) -> void:
+		on_close.call(0.05)
+
+	func drop() -> void:
+		if ad != null:
+			ad.destroy()
+		ad = null
+		loader = null
+
+	func tick(dt: float) -> void:
+		if ad != null:
+			ad_t += dt
+			if ad_t > EXPIRE:
+				drop()
+				load_ad()
+		elif loading:
+			load_t += dt
+			if load_t > 90.0:
+				loading = false
+				retry_t = 30.0
+		elif retry_t >= 0.0:
+			retry_t -= dt
+			if retry_t < 0.0:
+				load_ad()
+
 
 var sdk_on := false
-var loading := false
 var showing := false
 var earned := false
-var ad: RewardedAd = null
-var loader: RewardedAdLoader = null
-var ad_t := 0.0
-var load_t := 0.0
-var retry_t := -1.0
-var retry_n := 0
+var odul := Slot.new()      # oyuncunun düğmeye basarak açtığı ödüllü reklam
+var gecis := Slot.new()     # molalarda önerilen ödüllü geçiş reklamı
+var active: Slot = null
 var close_t := -1.0
 var on_done := Callable()
 
@@ -31,13 +113,15 @@ func _ready() -> void:
 
 
 ## Bilgisayarda ve GitHub denemesinde eklentinin sahte reklamı kullanılır
-func _unit() -> String:
+func _unit(inter: bool = false) -> String:
 	var os := OS.get_name()
 	if os != "Android" and os != "iOS":
 		os = "Android" if OS.has_feature("editor") else ""
 	if os == "":
 		return ""
 	var u: Dictionary = TEST_UNITS if TEST_ADS else UNITS
+	if inter:
+		u = TEST_UNITS_GECIS if TEST_ADS else UNITS_GECIS
 	return str(u[os])
 
 
@@ -96,7 +180,13 @@ func _init_sdk() -> void:
 	if sdk_on:
 		return
 	sdk_on = true
-	retry_t = 15.0      # hazır haberi gelmezse yine de dene
+	odul.unit = _unit()
+	gecis.unit = _unit(true)
+	gecis.inter = true
+	for sl in [odul, gecis]:
+		sl.on = true
+		sl.on_close = _closed
+		sl.retry_t = 15.0      # hazır haberi gelmezse yine de dene
 	var l := OnInitializationCompleteListener.new()
 	l.on_initialization_complete = _sdk_ready
 	MobileAds.initialize(l)
@@ -106,36 +196,8 @@ func _sdk_ready(_s: InitializationStatus) -> void:
 	var cfg := RequestConfiguration.new()
 	cfg.max_ad_content_rating = RequestConfiguration.MAX_AD_CONTENT_RATING_PG
 	MobileAds.set_request_configuration(cfg)
-	_load_ad()
-
-
-func _load_ad() -> void:
-	if not sdk_on or loading or showing or ad != null:
-		return
-	loading = true
-	load_t = 0.0
-	retry_t = -1.0
-	var cb := RewardedAdLoadCallback.new()
-	cb.on_ad_loaded = _loaded
-	cb.on_ad_failed_to_load = _load_failed
-	loader = RewardedAdLoader.new()
-	loader.load(_unit(), AdRequest.new(), cb)
-
-
-func _loaded(a: RewardedAd) -> void:
-	loading = false
-	retry_n = 0
-	ad = a
-	ad_t = 0.0
-	ad.full_screen_content_callback.on_ad_dismissed_full_screen_content = _dismissed
-	ad.full_screen_content_callback.on_ad_failed_to_show_full_screen_content = _show_failed
-
-
-## İnternet yoksa ya da reklam bulunamazsa giderek seyrelen aralıklarla yeniden dener
-func _load_failed(_e: LoadAdError) -> void:
-	loading = false
-	retry_n += 1
-	retry_t = minf(30.0 * pow(2.0, float(retry_n - 1)), 600.0)
+	odul.load_ad()
+	gecis.load_ad()
 
 
 func _process(dt: float) -> void:
@@ -146,63 +208,58 @@ func _process(dt: float) -> void:
 		return
 	if showing:
 		return
-	if ad != null:
-		ad_t += dt
-		if ad_t > EXPIRE:
-			ad.destroy()
-			ad = null
-			_load_ad()
-	elif loading:
-		load_t += dt
-		if load_t > 90.0:
-			loading = false
-			retry_t = 30.0
-	elif retry_t >= 0.0:
-		retry_t -= dt
-		if retry_t < 0.0:
-			_load_ad()
+	odul.tick(dt)
+	gecis.tick(dt)
 
 
 # ------------------------------------------------------------ gösterme
 func available() -> bool:
-	return ad != null and not showing
+	return odul.ad != null and not showing
+
+
+func gecis_ready() -> bool:
+	return gecis.ad != null and not showing
 
 
 ## Reklamı gösterir; kapanınca cb(true) ödül kazanıldı, cb(false) kazanılmadı
 func show_rewarded(cb: Callable) -> void:
-	if not available():
+	_show(odul, cb)
+
+
+func show_gecis(cb: Callable) -> void:
+	_show(gecis, cb)
+
+
+func _show(sl: Slot, cb: Callable) -> void:
+	if showing or sl.ad == null:
 		cb.call(false)
 		return
 	showing = true
 	earned = false
+	active = sl
 	on_done = cb
 	var l := OnUserEarnedRewardListener.new()
 	l.on_user_earned_reward = _rewarded
-	ad.show(l)
+	sl.ad.show(l)
 
 
 func _rewarded(_r: RewardedItem) -> void:
 	earned = true
 
 
-## Ödül haberi kapanıştan az sonra gelebilir; bu yüzden kısa bir süre beklenir
-func _dismissed() -> void:
-	close_t = 0.4
-
-
-func _show_failed(_e: AdError) -> void:
-	close_t = 0.05
+func _closed(wait: float) -> void:
+	if showing:
+		close_t = wait
 
 
 func _finish() -> void:
 	close_t = -1.0
 	showing = false
-	if ad != null:
-		ad.destroy()
-	ad = null
-	loader = null
+	if active != null:
+		active.drop()
+		active.load_ad()
+	active = null
 	var c := on_done
 	on_done = Callable()
-	_load_ad()
 	if c.is_valid():
 		c.call(earned)

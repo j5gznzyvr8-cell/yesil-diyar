@@ -1396,7 +1396,7 @@ func _shop_rows() -> Array:
 			rows.append({"icon": "havuc", "name": "Hasadı Sat", "desc": "%d ürün" % cnum, "btn": {"l": "+%d" % cv, "kind": "sell", "ok": cv > 0, "a": {"act": "sellcrop"}}})
 		_:
 			if main.gift_ready() and main.ads_ok():
-				rows.append({"icon": "gift", "name": "Günün Hediyesi", "desc": "Reklam izle: %d altın, 1 iksir" % main.gift_coin(), "btn": {"l": "İzle", "kind": "equip", "a": {"act": "gift"}}})
+				rows.append({"icon": "gift", "name": "Günün Hediyesi", "desc": "%d altın, 1 iksir (bugün %d kaldı)" % [main.gift_coin(), main.gift_left()], "btn": {"l": "İzle", "kind": "equip", "a": {"act": "gift"}}})
 			rows.append({"icon": "potion", "name": "Can İksiri", "desc": "Bütün canını hemen doldurur", "btn": {"l": "15", "kind": "buy", "ok": coin >= 15 and main.hp < main.max_hp, "a": {"act": "potion"}}})
 			rows.append({"icon": "berry", "name": "5 Böğürtlen", "desc": "Yolda ye, can kazan", "btn": {"l": "10", "kind": "buy", "ok": coin >= 10, "a": {"act": "berries"}}})
 			if not main.lantern:
@@ -1597,7 +1597,12 @@ func _shop(v: Vector2) -> void:
 				grad_btn(br, Color("5fb6ff"), Color("2f6fd1"), 12.0)
 				txt(btn["l"], br.get_center(), 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
 			_:
-				if ok:
+				# altını ya da malzemesi yetmeyen, reklamla tamamlayabilir: mavi düğme
+				var help: bool = not ok and main.ads_ok() and ((kind == "buy" and int(btn["l"]) > int(main.inv["coin"])) or (bag and S.get("home", false)))
+				if help:
+					ok = true
+					grad_btn(br, Color("5fb6ff"), Color("2f6fd1"), 12.0)
+				elif ok:
 					grad_btn(br, Color("ffd85a") if kind == "buy" else Color("7fe07a"), Color("e09a1a") if kind == "buy" else Color("2f9448"), 12.0)
 				else:
 					DU.frr(self, br.position.x, br.position.y, bw, 36, 12, Color(1, 1, 1, 0.1))
@@ -1607,7 +1612,7 @@ func _shop(v: Vector2) -> void:
 				if kind == "buy":
 					icon("coin", lx + 7, br.get_center().y)
 					lx += 18.0
-				txt(label, Vector2(lx, br.get_center().y), 14, (Color("4a2e06") if kind == "buy" else Color.WHITE) if ok else Color(1, 1, 1, 0.4), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+				txt(label, Vector2(lx, br.get_center().y), 14, (Color("4a2e06") if kind == "buy" and not help else Color.WHITE) if ok else Color(1, 1, 1, 0.4), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 		if btn.has("a"):
 			shop_boxes.append({"r": _tr(T, br), "a": btn["a"]})
 		ry += rh + gap
@@ -1796,7 +1801,7 @@ func _pause_ach(v: Vector2) -> void:
 
 func _pause_about(v: Vector2) -> void:
 	var w := minf(v.x - 32.0, 360.0) - 40.0
-	var lines := _wrap("El çizimi bir açık dünya macerası. Bütün çizimler, müzikler ve sesler bu oyun için koddan üretildi.\n\nGizlilik: Oynamak için internet gerekmez, kayıtların yalnızca telefonunda durur. İsteğe bağlı reklamları Google AdMob gösterir; AdMob bunun için reklam kimliği gibi cihaz bilgilerini kullanabilir.", w, 12)
+	var lines := _wrap("El çizimi bir açık dünya macerası. Bütün çizimler, müzikler ve sesler bu oyun için koddan üretildi.\n\nGizlilik: Oynamak için internet gerekmez, kayıtların yalnızca telefonunda durur. Ödüllü reklamları Google AdMob gösterir; AdMob bunun için reklam kimliği gibi cihaz bilgilerini kullanabilir.", w, 12)
 	var pn: bool = main.ads != null and main.ads.privacy_needed()
 	var R := _page_begin(v, 296.0 + (54.0 if pn else 0.0) + lines.size() * 17.0)
 	var bx: float = R.x + 20.0
