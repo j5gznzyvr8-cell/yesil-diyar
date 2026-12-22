@@ -7,10 +7,13 @@ extends Node
 const DG = preload("res://dungeon.gd")
 
 var main
+var said := PackedStringArray()
 
 
 func _ready() -> void:
 	await _run()
+	# GitHub'da derleme sayfasının altında not olarak görünür
+	print("::notice title=Otomatik deneme::", "%0A".join(said))
 	get_tree().quit()   # yarıda kalsa da boşuna beklemesin; "SMOKE OK" yalnızca sonuna gelince yazılır
 
 
@@ -110,6 +113,7 @@ func _stage5() -> void:
 
 func _say(s: String) -> void:
 	print("SMOKE: ", s)
+	said.append(s)
 
 
 func _run() -> void:
@@ -198,6 +202,7 @@ func _run() -> void:
 	await _stage10()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
+	said.append("SMOKE OK")
 
 
 ## Uzun ilerleme, başarımlar, menüler, dil, geri tuşu
@@ -358,7 +363,13 @@ func _stage10() -> void:
 			total += 1
 			if p.is_processing():
 				busy += 1
-	_say("durağan nesne: %d" % total)
+	var t0 := Time.get_ticks_usec()
+	for t in main.prop_at:
+		var p = main.prop_at[t]
+		if is_instance_valid(p) and p.kind != 6:
+			p._process(0.016)
+	_say("durağan nesne: %d, kapatılan iş kare başına en az %d mikrosaniye" % [total, Time.get_ticks_usec() - t0])
+	_check("sahnede ağaç ve kaya var", int(total > 0), 1)
 	_check("ağaç ve kayalar boşta", busy, 0)
 	# büyümüş ağaçların kaydı silinir, yenisi durur
 	main.world.removed[Vector2i(9000, 9000)] = main.play_time - 5.0
