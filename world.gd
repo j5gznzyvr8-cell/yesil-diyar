@@ -9,7 +9,7 @@ const E_SAND := 0.42
 const E_HILL := 0.68
 const E_MOUNT := 0.78
 const E_SNOW := 0.88
-const VILLAGE_R := 11.0
+const VILLAGE_R := 16.0
 const WORLD_T := 384.0       # dünyanın yarı genişliği (karo); kenarlar okyanus
 const EDGE_T := 320.0
 # nesneler: 1 ağaç, 2 çam, 3 kaya, 4 çalı, 5 çiçek, 6 sandık, 7 kaktüs, 8 palmiye
@@ -56,6 +56,8 @@ var props: Array = [
 	{"k": "barrel", "x": 175.0, "y": 60.0, "r": 9.0},
 	{"k": "crate", "x": 66.0, "y": 40.0, "r": 9.0},
 ]
+## Yeni gelenlerin arsaları ve evleri (koy.gd ekler)
+var extra: Array = []
 var npc_pos: Array = [Vector2(-56, 72), Vector2(112, 58)]
 ## Oyuncunun evi (sol üst köşe X,Y; kapı önü door)
 var phouse := {"X": 64.0, "Y": 192.0, "Wp": 96.0, "Hp": 96.0}
@@ -452,7 +454,12 @@ func blocked(x: float, y: float, r: float, boat: bool = false) -> bool:
 	var cdy := (y - cave.y + 28.0) / (30.0 + r)
 	if cdx * cdx + cdy * cdy < 1.0:
 		return true
-	if absf(x) < 420.0 and absf(y) < 420.0:
+	if absf(x) < 560.0 and absf(y) < 560.0:
+		for h in extra:
+			var ex := clampf(x, h["X"], h["X"] + h["Wp"])
+			var ey := clampf(y, h["Y"] + 10.0, h["Y"] + h["Hp"])
+			if (x - ex) * (x - ex) + (y - ey) * (y - ey) < r * r:
+				return true
 		for h in houses:
 			var cx := clampf(x, h["X"], h["X"] + h["Wp"])
 			var cy := clampf(y, h["Y"] + 10.0, h["Y"] + h["Hp"])

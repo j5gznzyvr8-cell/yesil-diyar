@@ -201,7 +201,7 @@ func build() -> void:
 		boss.room = BOSS_ROOM
 		boss.spawn = 1.0
 		boss.t = 0.0
-		boss.hp = roundi(150.0 * (1.0 + 0.5 * (depth - 1)) * (1.0 + (main.lvl - 1) * 0.03))
+		boss.hp = roundi(200.0 * (1.0 + 0.5 * (depth - 1)) * (1.0 + (main.lvl - 1) * 0.03))
 		boss.max_hp = boss.hp
 		boss.sp *= minf(1.5, 1.0 + 0.05 * (depth - 1))
 	explored = Image.create(W * 4, H * 4, false, Image.FORMAT_RGBA8)
@@ -511,7 +511,7 @@ func _start_fight(r: int) -> void:
 			if code(tt.x, tt.y) == 2:
 				spawns.append([src[0], tt.x, tt.y])
 				break
-	var hm: float = 1.7 * (1.0 + 0.45 * (depth - 1)) * (1.0 + (main.lvl - 1) * 0.05)
+	var hm: float = 2.0 * (1.0 + 0.45 * (depth - 1)) * (1.0 + (main.lvl - 1) * 0.05)
 	for d in spawns:
 		var tp := Vector2i(int(d[1]), int(d[2]))
 		var e = main._make_enemy(str(d[0]), wc(tp) + Vector2(0, 6))
@@ -519,7 +519,7 @@ func _start_fight(r: int) -> void:
 		e.room = r
 		e.sight = 900.0
 		e.hp = roundi(e.hp * hm)
-		e.atk += floori((depth - 1) / 3.0)
+		e.atk += floori((depth - 1) / 2.0)
 		e.coin_mul = 1.5 + 0.3 * (depth - 1)
 		if depth >= 2 and randf() < minf(0.4, 0.1 * (depth - 1)):
 			main.make_elite(e)

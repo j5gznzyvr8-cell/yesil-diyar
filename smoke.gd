@@ -122,6 +122,7 @@ func _run() -> void:
 		_say("başlık ekranı gelmedi")
 		return
 	Engine.time_scale = 2.0
+	_check("2 kalple başlar", main.max_hp, 4)
 	main.max_hp = 60
 	main.start_play()
 	for g in [2, 1, 0]:
@@ -200,6 +201,7 @@ func _run() -> void:
 	await _stage8()
 	await _stage9()
 	await _stage10()
+	await _stage11()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
 	said.append("SMOKE OK")
@@ -519,6 +521,92 @@ func _stage10() -> void:
 	var n0: int = main.guide_n
 	await _until(func(): return false, 90)
 	_check("dururken yeniden arama yok", main.guide_n - n0, 0)
+
+
+## Büyüyen köy ve kıyı uyarısı
+func _stage11() -> void:
+	main.max_hp = 80
+	main.player.position = Vector2(0, 120)
+	main._update_chunks(true)
+	await _until(func(): return false, 5)
+	var K = main.koy
+	main.play_time = floorf(main.play_time / 300.0) * 300.0 + 300.0
+	var tested := false
+	for i in 8:
+		K.next_t = 0.0
+		if K.sites.size() < i + 1:
+			await _until(func(): return K.sites.size() > i, 20)
+		if not tested and K.sites[i]["p"] < 0.5:
+			tested = true
+			var f0 = null
+			for f in K.folk:
+				if f.site == i and f.role == "a":
+					f0 = f
+			main.inv["wood"] = 30
+			K.talk(f0)
+			var p0: float = K.sites[i]["p"]
+			main.choose(main.dialog["opts"][0])
+			_check("inşaata yardım", int(K.sites[i]["p"] > p0), 1)
+			var at: Vector2 = f0.position
+			var acts := {}
+			for k in 500:
+				await _until(func(): return false, 1)
+				acts[f0.act] = true
+			_check("usta çalışıyor", int(acts.has("chop") and acts.has("hammer")), 1)
+			_say("usta yürüdü: %d" % int(f0.position.distance_to(at)))
+		main.play_time += 340.0
+		await _until(func(): return K.sites[i]["p"] >= 1.0, 20)
+	main.play_time += 400.0
+	await _until(func(): return false, 5)
+	var done := 0
+	for s in K.sites:
+		done += int(s["p"] >= 1.0)
+	_check("biten yeni ev", int(done == 8), 1)
+	_check("köy nüfusu", int(K.population() == 28), 1)
+	_check("yeni ev geçilmez", int(main.world.blocked(-11.0 * 32.0, -4.0 * 32.0, 10.0)), 1)
+	# gündüz dolaşsınlar: evin içinden geçen kaç kare var, süre ne kadar
+	main.play_time = floorf(main.play_time / 300.0) * 300.0 + 300.0
+	var inside := 0
+	var ghosts := 0
+	for k in 600:
+		await _until(func(): return false, 1)
+		if k % 10 == 0:
+			for f in K.folk:
+				if not f.inside:
+					inside += int(K.solid(f.position, 0.0))
+					ghosts += int(f.ghost)
+	_say("köylüler: ev içinde görülen %d, düz geçen %d (1560 örnek)" % [inside, ghosts])
+	var t0 := Time.get_ticks_usec()
+	for k in 60:
+		K.update(0.016)
+	_say("köy canlandırma: kare başına %d mikrosaniye" % int((Time.get_ticks_usec() - t0) / 60.0))
+	var sv: Dictionary = K.save_data()
+	_check("köy kaydı", int(sv["s"].size() == 8 and float(sv["s"][7][0]) >= 1.0), 1)
+	# kıyı: kayık ve olta yok uyarısı
+	main.boat_owned = false
+	main.rod = 0
+	var found := false
+	for r in range(20, 300, 2):
+		for a in 32:
+			var q := Vector2(cos(a * TAU / 32.0), sin(a * TAU / 32.0)) * float(r) * 32.0
+			var e: float = main.world.elev(q.x / 32.0, q.y / 32.0)
+			if e > 0.385 and e < 0.41 and not main.world.blocked(q.x, q.y, 14.0):
+				main.player.position = q
+				found = true
+				break
+		if found:
+			break
+	main._update_chunks(true)
+	main.shore_msg_t = 0.0
+	var sh: bool = await _until(func(): return main.at_shore, 60)
+	_check("kıyı fark edildi", int(sh), 1)
+	var said_it: bool = await _until(func(): return main.shore_on, 200)
+	_check("kayık yok uyarısı", int(said_it), 1)
+	Engine.max_fps = 0
+	main.open_shop()
+	main._frame_cap()
+	_check("dükkânda kare hızı düşmüyor", int(Engine.max_fps == 60 or main.battery), 1)
+	main.shop = null
 
 
 func _fish_guide_done() -> bool:

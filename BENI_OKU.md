@@ -75,9 +75,14 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - *Mağara katları:* Muhafız her yenildiğinde mağara bir kat derinleşir; düşmanlar ve boss güçlenir, ödüller (kalp, güç, altın) büyür.
 - *Seçkin düşmanlar:* 6. seviyeden sonra altın parıltılı, 3 kat canlı, 3 kat altın veren düşmanlar çıkar. Düşmanlar oyuncunun seviyesiyle birlikte güçlenir.
 - *Başarımlar:* 25 başarım (Duraklatma → Başarımlar). Her biri açılınca bildirim ve 25 altın.
-- *Pil tasarrufu ve ısınma:* Menüde, haritada, dükkânda ve konuşmada oyun saniyede 30 kareye düşer. Ayarlar'daki Pil Tasarrufu açıkken her zaman 30 kare.
+- *Pil tasarrufu ve ısınma:* Menüde ve haritada oyun saniyede 30 kareye düşer. Ayarlar'daki Pil Tasarrufu açıkken her zaman 30 kare.
 - *Hakkında:* Sürüm, kısa tanıtım, Gizlilik Politikası ve Lisanslar düğmeleri. Oyun motorunun lisansı yalnızca Lisanslar sayfasında yazar.
 - *Android geri tuşu:* Açık pencereyi kapatır, oyunu duraklatır, açılış ekranında çıkar.
+
+**Büyüyen köy ve denge (1.0):**
+- *Köy (`koy.gd`):* Yeni gelenler arsalarına kendi evlerini yapar (8 yeni ev). Ev bitince eşi, bir gün sonra çocuğu gelir; köy 4 kişiden 28 kişiye çıkar. 10 odunla yardım edilebilir.
+- *Zorluk:* Oyun 2 kalple başlar. Yaratıklar daha sağlam, hızlı ve kalabalık; seviye arttıkça daha çok güçlenir.
+- *Kıyı:* Kayık ya da olta yoksa su kenarında söylenir. *Kartlar:* dükkân ve konuşmada kare hızı artık düşürülmez.
 
 **Reklam yerleri (1.0):**
 - *Oyuncu isterse:* bayılınca altını geri alma, ilan ve altın veren hikâye görevlerinde ödülü katlama, boss ganimetini katlama, mağaraya girerken iksir, Market'te günde üç hediye.

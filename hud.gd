@@ -45,6 +45,8 @@ var ach_page := 0
 var ach_pops: Array = []
 var banner_q: Array = []
 var act_it = null
+var wrap_c := {}
+var fit_c := {}
 var act_t := 0.0
 
 
@@ -398,7 +400,19 @@ func icon(k: String, x: float, y: float, ci: CanvasItem = null) -> void:
 			c.draw_rect(Rect2(x + 5, y + 1.4, 2, 3), Color("e8b640"))
 
 
+## Yazı ölçmek yavaştır; kartlarda her karede aynı yazılar ölçülmesin diye sonuçlar saklanır
 func _wrap(s: String, max_w: float, size: int) -> PackedStringArray:
+	var key := "%s|%d|%d|%s" % [s, int(max_w), size, I18N.lang]
+	if wrap_c.has(key):
+		return wrap_c[key]
+	if wrap_c.size() > 200:
+		wrap_c.clear()
+	var r := _wrap_calc(s, max_w, size)
+	wrap_c[key] = r
+	return r
+
+
+func _wrap_calc(s: String, max_w: float, size: int) -> PackedStringArray:
 	s = I18N.t(s)
 	var out := PackedStringArray()
 	for para in s.split("\n"):
@@ -418,6 +432,17 @@ func _wrap(s: String, max_w: float, size: int) -> PackedStringArray:
 
 
 func fit(s: String, max_w: float, size: int, b: bool = false) -> String:
+	var key := "%s|%d|%d|%s|%s" % [s, int(max_w), size, I18N.lang, b]
+	if fit_c.has(key):
+		return fit_c[key]
+	if fit_c.size() > 400:
+		fit_c.clear()
+	var r := _fit_calc(s, max_w, size, b)
+	fit_c[key] = r
+	return r
+
+
+func _fit_calc(s: String, max_w: float, size: int, b: bool) -> String:
 	s = I18N.t(s)
 	if tw(s, size, b) <= max_w:
 		return s
@@ -1716,6 +1741,7 @@ func _pause_main(v: Vector2) -> void:
 	var qt := I18N.t("Görev %d/%d" % [main.quest_no(), main.quest_total()])
 	if main.qi >= main.QL.size():
 		qt += "  •  " + I18N.t("Köy seviyesi %d" % main.village_lv()) + "  •  " + I18N.t("Mağara katı %d" % int(main.dg["depth"]))
+	qt += "  •  " + I18N.t("Nüfus %d" % main.koy.population())
 	txt(qt, Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.6))
 	cy += 22.0
 	_big_btn(Rect2(bx, cy, bw, 52), "Devam Et", true, _resume)

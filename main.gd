@@ -8,6 +8,7 @@ const WorldS = preload("res://world.gd")
 const ChunkS = preload("res://chunk.gd")
 const PropS = preload("res://prop.gd")
 const VPropS = preload("res://vprop.gd")
+const KoyS = preload("res://koy.gd")
 const CD = preload("res://chars.gd")
 const A = preload("res://actors.gd")
 const FxS = preload("res://fx.gd")
@@ -35,11 +36,11 @@ const SAVE_TMP := "user://kayit.yeni"
 const SAVE_BAK := "user://kayit.yedek"
 const SET_PATH := "user://ayarlar.json"
 const ETYPES := {
-	"slime": {"hp": 3, "sp": 55.0, "r": 11.0, "atk": 1, "sight": 210.0, "c0": 1, "c1": 3},
-	"shadow": {"hp": 4, "sp": 88.0, "r": 12.0, "atk": 2, "sight": 270.0, "c0": 2, "c1": 5},
-	"golem": {"hp": 9, "sp": 38.0, "r": 16.0, "atk": 2, "sight": 190.0, "c0": 4, "c1": 8},
-	"bat": {"hp": 2, "sp": 100.0, "r": 9.0, "atk": 1, "sight": 280.0, "c0": 1, "c1": 2},
-	"boss": {"hp": 150, "sp": 46.0, "r": 28.0, "atk": 1, "sight": 900.0, "c0": 0, "c1": 0},
+	"slime": {"hp": 4, "sp": 63.0, "r": 11.0, "atk": 1, "sight": 250.0, "c0": 1, "c1": 3},
+	"shadow": {"hp": 6, "sp": 98.0, "r": 12.0, "atk": 2, "sight": 320.0, "c0": 2, "c1": 5},
+	"golem": {"hp": 13, "sp": 46.0, "r": 16.0, "atk": 2, "sight": 230.0, "c0": 4, "c1": 8},
+	"bat": {"hp": 3, "sp": 112.0, "r": 9.0, "atk": 1, "sight": 280.0, "c0": 1, "c1": 2},
+	"boss": {"hp": 200, "sp": 52.0, "r": 28.0, "atk": 1, "sight": 900.0, "c0": 0, "c1": 0},
 }
 const QUESTS := [
 	{"t": "Kışa Hazırlık", "kind": "wood", "goal": 10,
@@ -147,6 +148,12 @@ var farm
 var tips
 var tips_saved = []
 var boat_owned := false
+var koy                   # büyüyen köy (koy.gd)
+var koy_save := {}
+var at_shore := false
+var shore_t := 0.0
+var shore_on := false
+var shore_msg_t := 0.0
 var push_t := 0.0
 var push_msg_t := 0.0
 var safe_p := Vector2.INF   # oyuncunun son rahat durduğu nokta
@@ -154,7 +161,7 @@ var crumb_t := 0.0
 var stuck_t := 0.0
 var esc_on := false
 var hp := 10
-var max_hp := 10
+var max_hp := 4          # 2 kalp
 var bonus := 0
 var weapon_i := 0
 var owned: Array = [true, false, false, false, false, false]
@@ -277,6 +284,10 @@ func _ready() -> void:
 	else:
 		state = "title"
 		cam.position_smoothing_enabled = false
+	koy = KoyS.new()
+	koy.main = self
+	add_child(koy)
+	koy.setup(koy_save)
 	_setup_ads()
 	# GitHub derlemesinde otomatik zindan denemesi (telefonda çalışmaz)
 	if OS.get_environment("CI") == "true":
@@ -1092,7 +1103,8 @@ func toast(s: String) -> void:
 
 ## Isınmayı azaltır: pil tasarrufunda ve hareketsiz ekranlarda saniyede 30 kare
 func _frame_cap() -> void:
-	var calm: bool = state == "title" or paused or map_open or shop != null or (dialog != null and sleep_fx == null)
+	# dükkân ve konuşma kartlarında düşürülmez: kart açılınca oyun takılıyor gibi görünüyordu
+	var calm: bool = state == "title" or paused or map_open
 	var want := 30 if (battery or calm) else 60
 	if Engine.max_fps != want:
 		Engine.max_fps = want
@@ -1187,6 +1199,7 @@ func _process(dt: float) -> void:
 		fx.update(dt)
 		ground_fx.update(dt)
 		life.update(dt)
+		koy.update(dt)
 		if randf() < dt * 9.0:
 			fx.ember(WorldS.FIRE + Vector2(randf_range(-5, 5), -10))
 		return
@@ -1219,6 +1232,7 @@ func _process(dt: float) -> void:
 	if shop != null and shop["msg_t"] > 0.0:
 		shop["msg_t"] -= dt
 	_update_offer(dt)
+	koy.update(dt)
 	_update_npcs()
 	_camera()
 	if not in_dungeon:
@@ -1369,6 +1383,7 @@ func _game_step(dt: float) -> void:
 				qc = 1.0
 				snd.play("gorev", null, -4.0, 0.0)
 				hud.show_banner("HEDEFE ULAŞTIN", "Muhtar Arda'ya dön")
+	_shore_check(dt, b, in_water)
 	ach_t -= dt
 	if ach_t <= 0.0:
 		ach_t = 1.0
@@ -1492,6 +1507,27 @@ func _keep_safe(mv: Vector2, l: float, moved: bool, dt: float) -> void:
 		stuck_t = 0.0
 
 
+## Su kenarına gelince neyin eksik olduğunu söyle
+func _shore_check(dt: float, b: int, in_water: bool) -> void:
+	shore_t -= dt
+	if shore_t > 0.0:
+		return
+	shore_t = 0.4
+	at_shore = not in_dungeon and (in_water or (b <= 3 and fishing.water_target() != Vector2.INF))
+	if not at_shore:
+		shore_on = false
+		return
+	if boat_owned or shore_on or toast_t > 0.0 or real_time < shore_msg_t:
+		return
+	shore_on = true
+	shore_msg_t = real_time + 60.0
+	toast(_shore_text())
+
+
+func _shore_text() -> String:
+	return "Kayığın ve oltan yok · Tolga'nın dükkânında var" if rod == 0 else "Kayığın yok · Tolga'dan alabilirsin"
+
+
 # ============================================================ düşmanlar
 func _make_enemy(type: String, pos: Vector2):
 	var T: Dictionary = ETYPES[type]
@@ -1521,11 +1557,11 @@ func make_elite(e) -> void:
 
 func _try_spawn() -> void:
 	var night := darkness() > 0.35
-	if enemies.size() >= (14 if night else 9):
+	if enemies.size() >= (18 if night else 11):
 		return
 	var a := randf() * TAU
 	var pos: Vector2 = player.position + Vector2(cos(a), sin(a)) * randf_range(380.0, 620.0)
-	if pos.length() < 15.0 * TILE:
+	if pos.length() < (WorldS.VILLAGE_R + 3.0) * TILE:
 		return
 	var b: int = world.biome(floori(pos.x / TILE), floori(pos.y / TILE))
 	if b <= 1 or b >= 7 or world.blocked(pos.x, pos.y, 14.0):
@@ -1537,11 +1573,11 @@ func _try_spawn() -> void:
 		type = "golem"
 	var e = _make_enemy(type, pos)
 	var m := 1.0 + maxf(0.0, pos.length() / TILE - 25.0) / 80.0
-	m *= 1.0 + (lvl - 1) * 0.08
+	m *= 1.0 + (lvl - 1) * 0.12
 	e.hp = roundi(e.hp * m)
-	e.atk += floori((lvl - 1) / 15.0)
+	e.atk += floori((lvl - 1) / 9.0)
 	e.coin_mul = m
-	if lvl >= 6 and randf() < minf(0.25, 0.05 + lvl * 0.004):
+	if lvl >= 4 and randf() < minf(0.3, 0.06 + lvl * 0.005):
 		make_elite(e)
 	e.max_hp = e.hp
 	if type == "golem":
@@ -1969,10 +2005,16 @@ func find_interact():
 		var fd: float = farm.center(fi).distance_to(player.position)
 		if best == null or fd < bd:
 			best = {"kind": "plot", "i": fi, "label": farm.label(fi)}
+	if best == null and koy != null:
+		var kf = koy.nearest(player.position, 46.0)
+		if kf != null:
+			best = {"kind": "villager", "v": kf, "label": "Konuş"}
 	if best == null and rod > 0 and state == "play":
 		var wt: Vector2 = fishing.water_target()
 		if wt != Vector2.INF:
 			best = {"kind": "fish", "p": wt, "label": "Balık tut"}
+	elif best == null and at_shore and not boat_owned and state == "play":
+		best = {"kind": "noboat", "label": "Kayık yok"}
 	return best
 
 
@@ -1989,6 +2031,12 @@ func interact() -> void:
 			_talk_arda()
 		else:
 			open_shop()
+		return
+	if it["kind"] == "villager":
+		koy.talk(it["v"])
+		return
+	if it["kind"] == "noboat":
+		open_dialog("Kayığın yok", "Derin suya açılmak için kayık (120 altın), balık tutmak için olta (40 altın) gerekiyor. İkisini de Tüccar Tolga satıyor.", [{"l": "Tamam"}])
 		return
 	if it["kind"] == "home":
 		_talk_home()
@@ -2761,7 +2809,7 @@ func save_game() -> void:
 	var sp: Vector2 = world.cave + Vector2(0, 40) if in_dungeon else player.position
 	var d := {"v": 2, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
 		"weapon": weapon_i, "owned": owned, "up": up, "lantern": lantern, "house": house_lv, "rest": rest_t,
-		"rod": rod, "farm": farm.save_data(), "boat": boat_owned,
+		"rod": rod, "farm": farm.save_data(), "boat": boat_owned, "koy": koy.save_data() if koy != null else koy_save,
 		"xp": xp, "lvl": lvl, "bn": bn, "bounty": bounty, "stats": stats, "ach": ach.keys(), "gift": gift_day, "giftn": gift_n,
 		"qi": qi, "qc": qc, "x": sp.x, "y": sp.y, "removed": rem, "fog": fogz, "fogN": MapS.N, "dg": dg}
 	_write_save(JSON.stringify(d).to_utf8_buffer())
@@ -2847,7 +2895,7 @@ func _apply_save(d: Dictionary) -> void:
 	var sinv: Dictionary = d.get("inv", {})
 	for k in inv:
 		inv[k] = int(sinv.get(k, 0))
-	max_hp = int(d.get("max_hp", 10))
+	max_hp = maxi(4, int(d.get("max_hp", 10)))
 	hp = clampi(int(d.get("hp", max_hp)), 1, max_hp)
 	bonus = int(d.get("bonus", 0))
 	var ow: Array = d.get("owned", [])
@@ -2863,6 +2911,8 @@ func _apply_save(d: Dictionary) -> void:
 	lantern = bool(d.get("lantern", false))
 	rod = clampi(int(d.get("rod", 0)), 0, 2)
 	boat_owned = bool(d.get("boat", false))
+	var kd = d.get("koy", {})
+	koy_save = kd if typeof(kd) == TYPE_DICTIONARY else {}
 	lvl = clampi(int(d.get("lvl", 1)), 1, ProgS.MAX_LVL)
 	xp = maxi(0, int(d.get("xp", 0)))
 	gift_day = str(d.get("gift", ""))

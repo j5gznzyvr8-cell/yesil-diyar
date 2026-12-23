@@ -82,14 +82,30 @@ func poll(world) -> void:
 		return
 	# köy evleri
 	for h in world.houses:
-		var p := to_px(Vector2(h["X"] + h["Wp"] / 2.0, h["Y"] + h["Hp"] / 2.0))
-		img.fill_rect(Rect2i(int(p.x) - 1, int(p.y) - 1, 3, 2), Color(0.75, 0.3, 0.25))
+		_house_px(h)
+	for h in world.extra:
+		if h["done"]:
+			_house_px(h)
 	var ph: Dictionary = world.phouse
 	var q := to_px(Vector2(ph["X"] + 48.0, ph["Y"] + 48.0))
 	img.fill_rect(Rect2i(int(q.x) - 1, int(q.y) - 1, 2, 2), Color(0.2, 0.55, 0.6))
 	img.generate_mipmaps()
 	tex = ImageTexture.create_from_image(img)
 	ready = true
+
+
+func _house_px(h: Dictionary) -> void:
+	var p := to_px(Vector2(h["X"] + h["Wp"] / 2.0, h["Y"] + h["Hp"] / 2.0))
+	img.fill_rect(Rect2i(int(p.x) - 1, int(p.y) - 1, 3, 2), Color(0.75, 0.3, 0.25))
+
+
+## Köyde yeni ev bitince haritaya da işle
+func add_house(h: Dictionary) -> void:
+	if not ready:
+		return      # harita hazırlanınca poll() ekler
+	_house_px(h)
+	img.generate_mipmaps()
+	tex.update(img)
 
 
 func to_px(w: Vector2) -> Vector2:
