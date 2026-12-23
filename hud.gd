@@ -217,10 +217,7 @@ func on_drag(idx: int, p: Vector2) -> void:
 		return
 	if idx != joy_id:
 		return
-	var d := p - joy_o
-	if d.length() > 60.0:
-		joy_o += d * (1.0 - 60.0 / d.length())
-	joy_p = p
+	joy_p = p   # taban basılan yerde sabit kalır, yalnızca topuz hareket eder
 
 
 func joy_vec() -> Vector2:
@@ -229,7 +226,7 @@ func joy_vec() -> Vector2:
 	var d := joy_p - joy_o
 	if d.length() < 8.0:
 		return Vector2.ZERO
-	return d / 60.0
+	return (d / 60.0).limit_length(1.0)
 
 
 func _process(dt: float) -> void:

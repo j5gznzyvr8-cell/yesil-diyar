@@ -475,6 +475,14 @@ func _stage10() -> void:
 	_check("eski ağaç kaydı silindi", int(main.world.removed.has(Vector2i(9000, 9000))), 0)
 	_check("yeni ağaç kaydı duruyor", int(main.world.removed.has(Vector2i(9001, 9000))), 1)
 	main.world.removed.erase(Vector2i(9001, 9000))
+	# analog basılan yerde sabit kalmalı
+	main.hud.joy_id = 5
+	main.hud.joy_o = Vector2(100, 600)
+	main.hud.joy_p = Vector2(100, 600)
+	main.hud.on_drag(5, Vector2(260, 600))
+	_check("analog yerinde duruyor", int(main.hud.joy_o == Vector2(100, 600)), 1)
+	_check("analog tam hızda", int(main.hud.joy_vec().is_equal_approx(Vector2(1, 0))), 1)
+	main.hud.joy_id = -1
 	# asıl kayıt bozulursa yedekten açılmalı
 	main.inv["coin"] = 77
 	main.save_game()
