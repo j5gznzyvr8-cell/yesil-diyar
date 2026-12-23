@@ -6,7 +6,7 @@ extends Node
 
 ## Yayına çıkana kadar true kalmalı: Google'ın test reklamları gösterilir.
 ## Gerçek reklamlara kendin tıklarsan AdMob hesabı kapanabilir.
-const TEST_ADS := true
+const TEST_ADS := false
 
 const UNITS := {"Android": "ca-app-pub-9762526867974155/8400753554", "iOS": "ca-app-pub-9762526867974155/3148426878"}
 const TEST_UNITS := {"Android": "ca-app-pub-3940256099942544/5224354917", "iOS": "ca-app-pub-3940256099942544/1712485313"}

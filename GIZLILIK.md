@@ -1,6 +1,6 @@
 # Yeşil Diyar — Gizlilik Politikası
 
-Son güncelleme: 22 Aralık 2026
+Son güncelleme: 23 Aralık 2026
 
 *(English version below.)*
 
@@ -39,13 +39,13 @@ Oyun 13 yaş ve üzeri oyuncular içindir; çocuklara yönelik değildir.
 
 ## İletişim
 
-Sorular için: [e-posta adresini buraya yaz]
+Sorular için: bilgisarayi.destek@gmail.com
 
 ---
 
 # Green Realm (Yeşil Diyar) — Privacy Policy
 
-Last updated: 22 December 2026
+Last updated: 23 December 2026
 
 The game can be played without internet. Internet is only used for rewarded ads.
 
@@ -57,4 +57,4 @@ The game can be played without internet. Internet is only used for rewarded ads.
 
 **Children:** the game is intended for players aged 13 and over and is not directed at children.
 
-**Contact:** [write your e-mail address here]
+**Contact:** bilgisarayi.destek@gmail.com
