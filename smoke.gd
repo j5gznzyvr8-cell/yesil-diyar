@@ -659,7 +659,7 @@ func _stage12() -> void:
 	await _until(func(): return false, 4)
 	_check("dükkân kartı kapandı", int(not H.cards.visible), 1)
 	main.set_paused(true)
-	await _until_paused(30)
+	await _until_paused(20)   # tam hız süresinin (1,5 sn) ortasında bak
 	main._frame_cap()
 	_check("menü açılırken tam hız", int(Engine.max_fps == 60), 1)
 	_check("duraklatma düğmeleri", int(H.pause_boxes.size() >= 5), 1)
