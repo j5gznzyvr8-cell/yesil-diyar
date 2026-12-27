@@ -202,6 +202,7 @@ func _run() -> void:
 	await _stage9()
 	await _stage10()
 	await _stage11()
+	await _stage12()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
 	said.append("SMOKE OK")
@@ -607,6 +608,43 @@ func _stage11() -> void:
 	main._frame_cap()
 	_check("dükkânda kare hızı düşmüyor", int(Engine.max_fps == 60 or main.battery), 1)
 	main.shop = null
+
+
+## Uzun yazılar dar ekranda taşmıyor mu, yağmur boşluksuz çalışıyor mu
+func _stage12() -> void:
+	var H = main.hud
+	var I = load("res://i18n.gd")
+	var rx := RegEx.new()
+	rx.compile("(?:toast\\(|return |else )\"([^\"]{12,})\"")
+	var all: Array = []
+	for f in ["main.gd", "dungeon.gd", "koy.gd", "fishing.gd"]:
+		for m in rx.search_all(FileAccess.get_file_as_string("res://" + f)):
+			all.append(m.get_string(1))
+	var old: String = I.lang
+	var bad := 0
+	var worst := 0.0
+	for lg in ["tr", "en"]:
+		I.set_lang(lg)
+		for s in all:
+			var r: Array = H.toast_lines(s, 360.0)
+			for ln in r[0]:
+				worst = maxf(worst, H.tw(ln, r[1], true))
+				bad += int(H.tw(ln, r[1], true) > 350.0)
+			var q: Array = H.squeeze(s, 200.0, 16, true)
+			bad += int(H.tw(q[0], q[1], true) > 202.0)
+	I.set_lang(old)
+	_say("duyuru sayısı %d, en geniş satır %d / 360" % [all.size(), int(worst)])
+	_check("duyuru yazıları bulundu", int(all.size() >= 10), 1)
+	_check("yazılar ekrana sığıyor", int(bad == 0), 1)
+	main.rain_t = 999.0
+	main.rain_target = 1.0
+	main.rain = 1.0
+	await _until(func(): return false, 20)
+	_check("yağmur görünüyor", int(main.rain_node.visible or main.in_dungeon), 1)
+	main.rain_target = 0.0
+	main.rain = 0.0
+	await _until(func(): return false, 5)
+	_check("yağmur bitince gizleniyor", int(not main.rain_node.visible), 1)
 
 
 func _fish_guide_done() -> bool:

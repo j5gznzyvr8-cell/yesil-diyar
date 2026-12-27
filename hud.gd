@@ -47,6 +47,7 @@ var banner_q: Array = []
 var act_it = null
 var wrap_c := {}
 var fit_c := {}
+var sq_c := {}
 var act_t := 0.0
 
 
@@ -242,6 +243,13 @@ func _process(dt: float) -> void:
 # ------------------------------------------------------------ çizim yardımcıları
 func txt(s: String, p: Vector2, size: int, col: Color, align: int = HORIZONTAL_ALIGNMENT_CENTER, outline: int = 0, ocol: Color = Color(0.08, 0.06, 0.12, 0.8), b: bool = false, ci: CanvasItem = null) -> void:
 	s = I18N.t(s)
+	if s.length() > 14:
+		# uzun yazı ekrandan taşmasın: önce biraz küçült, yine sığmazsa kısalt
+		var vx := vp().x
+		var room := vx - p.x if align == HORIZONTAL_ALIGNMENT_LEFT else (p.x if align == HORIZONTAL_ALIGNMENT_RIGHT else minf(p.x, vx - p.x) * 2.0)
+		var q := squeeze(s, room - 12.0, size, b)
+		s = q[0]
+		size = q[1]
 	var c: CanvasItem = self if ci == null else ci
 	var f: Font = bold if b else font
 	var w := 900.0
@@ -253,6 +261,37 @@ func txt(s: String, p: Vector2, size: int, col: Color, align: int = HORIZONTAL_A
 
 func tw(s: String, size: int, b: bool = false) -> float:
 	return (bold if b else font).get_string_size(I18N.t(s), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+
+## Yazıyı verilen genişliğe sığdırır: [yazı, boyut]
+func squeeze(s: String, max_w: float, size: int, b: bool = false) -> Array:
+	var key := "%s|%d|%d|%s|%s" % [s, int(max_w), size, I18N.lang, b]
+	if sq_c.has(key):
+		return sq_c[key]
+	if sq_c.size() > 300:
+		sq_c.clear()
+	var t: String = I18N.t(s)
+	var n := size
+	while n > 9 and n > size * 0.7 and tw(t, n, b) > max_w:
+		n -= 1
+	if max_w > 20.0 and tw(t, n, b) > max_w:
+		t = _fit_calc(t, max_w, n, b)
+	sq_c[key] = [t, n]
+	return sq_c[key]
+
+
+## txt ile aynı, ama yazı max_w genişliğini geçmez
+func txtw(s: String, p: Vector2, max_w: float, size: int, col: Color, align: int = HORIZONTAL_ALIGNMENT_CENTER, outline: int = 0, ocol: Color = Color(0.08, 0.06, 0.12, 0.8), b: bool = false) -> void:
+	var q := squeeze(s, max_w, size, b)
+	txt(q[0], p, q[1], col, align, outline, ocol, b)
+
+
+## Ekran ortasındaki duyuru: sığmazsa yazı küçülür ve alt satıra geçer. [satırlar, boyut]
+func toast_lines(s: String, vx: float) -> Array:
+	var max_w := vx - 44.0
+	if tw(s, 24, true) <= max_w:
+		return [PackedStringArray([I18N.t(s)]), 24]
+	return [_wrap(s, max_w, 19, true), 19]
 
 
 func panel(x: float, y: float, w: float, h: float, r: float = 14.0, ci: CanvasItem = null) -> void:
@@ -401,18 +440,18 @@ func icon(k: String, x: float, y: float, ci: CanvasItem = null) -> void:
 
 
 ## Yazı ölçmek yavaştır; kartlarda her karede aynı yazılar ölçülmesin diye sonuçlar saklanır
-func _wrap(s: String, max_w: float, size: int) -> PackedStringArray:
-	var key := "%s|%d|%d|%s" % [s, int(max_w), size, I18N.lang]
+func _wrap(s: String, max_w: float, size: int, b: bool = false) -> PackedStringArray:
+	var key := "%s|%d|%d|%s|%s" % [s, int(max_w), size, I18N.lang, b]
 	if wrap_c.has(key):
 		return wrap_c[key]
 	if wrap_c.size() > 200:
 		wrap_c.clear()
-	var r := _wrap_calc(s, max_w, size)
+	var r := _wrap_calc(s, max_w, size, b)
 	wrap_c[key] = r
 	return r
 
 
-func _wrap_calc(s: String, max_w: float, size: int) -> PackedStringArray:
+func _wrap_calc(s: String, max_w: float, size: int, b: bool = false) -> PackedStringArray:
 	s = I18N.t(s)
 	var out := PackedStringArray()
 	for para in s.split("\n"):
@@ -422,7 +461,7 @@ func _wrap_calc(s: String, max_w: float, size: int) -> PackedStringArray:
 		var line := ""
 		for w in para.split(" "):
 			var t := w if line == "" else line + " " + w
-			if tw(t, size) > max_w and line != "":
+			if tw(t, size, b) > max_w and line != "":
 				out.append(line)
 				line = w
 			else:
@@ -566,11 +605,19 @@ func _draw() -> void:
 	if main.toast_t > 0.0:
 		var a2 := clampf(minf(main.toast_t, 2.6 - main.toast_t) * 3.0, 0.0, 1.0)
 		var y := v.y * 0.24 - (1.0 - a2) * 10.0
-		var ww := tw(main.toast_text, 24, true)
+		var tl := toast_lines(main.toast_text, v.x)
+		var rows: PackedStringArray = tl[0]
+		var ts: int = tl[1]
 		var col := Color(1, 1, 1, a2)
-		draw_line(Vector2(v.x / 2 - ww / 2 - 50, y), Vector2(v.x / 2 - ww / 2 - 14, y), Color(1, 1, 1, 0.7 * a2), 1.5)
-		draw_line(Vector2(v.x / 2 + ww / 2 + 14, y), Vector2(v.x / 2 + ww / 2 + 50, y), Color(1, 1, 1, 0.7 * a2), 1.5)
-		txt(main.toast_text, Vector2(v.x / 2, y), 24, col, HORIZONTAL_ALIGNMENT_CENTER, 6, Color(0.08, 0.06, 0.12, 0.75 * a2), true)
+		if rows.size() == 1:
+			# iki yandaki çizgiler yalnızca yer varsa
+			var ww := tw(rows[0], ts, true)
+			var ln := minf(36.0, (v.x - ww) / 2.0 - 22.0)
+			if ln > 6.0:
+				draw_line(Vector2(v.x / 2 - ww / 2 - 14 - ln, y), Vector2(v.x / 2 - ww / 2 - 14, y), Color(1, 1, 1, 0.7 * a2), 1.5)
+				draw_line(Vector2(v.x / 2 + ww / 2 + 14, y), Vector2(v.x / 2 + ww / 2 + 14 + ln, y), Color(1, 1, 1, 0.7 * a2), 1.5)
+		for i in rows.size():
+			txt(rows[i], Vector2(v.x / 2, y + i * (ts + 6.0)), ts, col, HORIZONTAL_ALIGNMENT_CENTER, 6, Color(0.08, 0.06, 0.12, 0.75 * a2), true)
 	# duraklat düğmesi
 	var pb := pause_pos()
 	DU.fc(self, pb.x, pb.y + 2.5, 17, Color(0, 0, 0, 0.3))
@@ -684,8 +731,8 @@ func _fishing_hud(v: Vector2) -> void:
 		var FD: Dictionary = FI.FISH[F.fish]
 		panel(v.x / 2.0 - 90, y - 30, 180, 60, 14)
 		FI.draw_fish(self, v.x / 2.0 - 52, y, 1.3, FD["c"], F.fish == "altin")
-		txt(str(FD["n"]), Vector2(v.x / 2.0 - 22, y - 8), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
-		txt("+1  •  %d altın değer" % int(FD["price"]), Vector2(v.x / 2.0 - 22, y + 12), 11, Color("ffe680"), HORIZONTAL_ALIGNMENT_LEFT)
+		txtw(str(FD["n"]), Vector2(v.x / 2.0 - 22, y - 8), 104.0, 15, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txtw("+1  •  %d altın değer" % int(FD["price"]), Vector2(v.x / 2.0 - 22, y + 12), 104.0, 11, Color("ffe680"), HORIZONTAL_ALIGNMENT_LEFT)
 
 
 func ach_show(n: String) -> void:
@@ -881,7 +928,7 @@ func _quest_box(L: float, iy: float, v: Vector2) -> void:
 	else:
 		DU.frr(self, L, iy + 8, 3.5, 36, 2, Color("9ff7ff"))
 		txt("SERBEST OYUN", Vector2(L + 12, iy + 14), 10, Color("9ff7ff"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
-		txt("100/100 görev tamamlandı", Vector2(L + 12, iy + 35), 12, Color("6ff08a"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txtw("100/100 görev tamamlandı", Vector2(L + 12, iy + 35), w - 20.0, 12, Color("6ff08a"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 		return
 	var lab := I18N.t("GÖREV" if story else "İLAN") + " " + str(main.quest_no())
 	txt(lab, Vector2(L + 12, iy + 14), 10, Color("ffc933") if story else Color("9ff7ff"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
@@ -889,7 +936,7 @@ func _quest_box(L: float, iy: float, v: Vector2) -> void:
 	txt(fit(str(q["t"]).replace("İlan: ", ""), w - lw - 14.0, 12, true), Vector2(L + 12 + lw, iy + 14), 12, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	if is_ready:
 		draw_polyline(PackedVector2Array([Vector2(L + 13, iy + 35), Vector2(L + 16.5, iy + 38.5), Vector2(L + 22, iy + 31)]), Color("6ff08a"), 2.4, true)
-		txt("Muhtar Arda'ya dön", Vector2(L + 28, iy + 35), 12, Color("6ff08a"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txtw("Muhtar Arda'ya dön", Vector2(L + 28, iy + 35), w - 36.0, 12, Color("6ff08a"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	else:
 		var goal := int(q["goal"])
 		var cur := mini(main.q_cur(), goal)
@@ -904,7 +951,9 @@ func _quest_box(L: float, iy: float, v: Vector2) -> void:
 		txt("%d/%d" % [cur, goal], Vector2(L + w - 48, iy + 36), 11, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	var hint: String = main.guide.get("hint", "")
 	if main.guide_on and hint != "" and not main.guide.has("p"):
-		txt("› " + hint, Vector2(L + 4, iy + 66), 12, Color("ffe9a8"), HORIZONTAL_ALIGNMENT_LEFT, 4, Color(0.08, 0.06, 0.12, 0.75), true)
+		var hl := _wrap("› " + I18N.t(hint), w - 4.0, 12, true)
+		for i in hl.size():
+			txt(hl[i], Vector2(L + 4, iy + 66 + i * 16), 12, Color("ffe9a8"), HORIZONTAL_ALIGNMENT_LEFT, 4, Color(0.08, 0.06, 0.12, 0.75), true)
 
 
 func _guide_marker(v: Vector2) -> void:
@@ -1256,8 +1305,8 @@ func _banner(v: Vector2, dt: float) -> void:
 	var o := bp.duplicate()
 	o.append(bp[0])
 	draw_polyline(o, Color(0.48, 0.29, 0.03, a), 2.5, true)
-	txt(str(banner["title"]), Vector2(v.x / 2.0, y - 8), 20, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, 5, Color(0.48, 0.29, 0.03, a), true)
-	txt(str(banner["sub"]), Vector2(v.x / 2.0, y + 13), 12, Color(0.35, 0.21, 0.02, a), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
+	txtw(str(banner["title"]), Vector2(v.x / 2.0, y - 8), w - 24.0, 20, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, 5, Color(0.48, 0.29, 0.03, a), true)
+	txtw(str(banner["sub"]), Vector2(v.x / 2.0, y + 13), w - 20.0, 12, Color(0.35, 0.21, 0.02, a), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -1286,7 +1335,7 @@ func _controls(v: Vector2) -> void:
 	var it = act_it
 	var b: Vector3 = L["act"]
 	_btn(b, Color("5fdc7a") if it != null else Color("5a5f70"), Color("23944a") if it != null else Color("353946"), false)
-	txt(it["label"] if it != null else "El", Vector2(b.x, b.y), 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0, 0, 0, 0.35), true)
+	txtw(it["label"] if it != null else "El", Vector2(b.x, b.y), b.z * 2.0 - 8.0, 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0, 0, 0, 0.35), true)
 	var bg: Vector3 = L["bag"]
 	_btn(bg, Color("b08a58"), Color("6b4a2a"), false)
 	icon("bag", bg.x, bg.y - 2)
@@ -1337,7 +1386,7 @@ func _dialog(v: Vector2) -> void:
 		CD.draw(self, Transform2D(0.0, Vector2(sc, sc), 0.0, pivot * (1.0 - sc)) * Transform2D(0.0, Vector2(cx, cy + pr * 1.05)),
 			{"pal": d["npc"], "dir": PI / 2.0, "s": 1.5, "time": main.real_time, "wave": true})
 		draw_set_transform(pivot * (1.0 - sc), 0.0, Vector2(sc, sc))
-	txt(d["title"], Vector2(x + tx, y + pad + 9), 16, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+	txtw(d["title"], Vector2(x + tx, y + pad + 9), w - tx - pad, 16, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	for i in lines.size():
 		txt(lines[i], Vector2(x + tx, y + pad + 36 + i * 21), 15, Color("eef0f6"), HORIZONTAL_ALIGNMENT_LEFT)
 	dlg_boxes.clear()
@@ -1547,6 +1596,7 @@ func _shop(v: Vector2) -> void:
 	draw_set_transform_matrix(T)
 	big_panel(x, y, w, h)
 	# başlık: Tolga'nın portresi
+	var hw := w - pad - 122.0 - 34.0 - tw(str(main.inv["coin"]), 14, true)   # altın sayacına kadar olan yer
 	var pcx := x + pad + 24.0
 	var pcy := y + pad + 24.0
 	DU.fc(self, pcx, pcy, 27, Color("e8c25a"))
@@ -1557,13 +1607,13 @@ func _shop(v: Vector2) -> void:
 		icon("bag", pcx, pcy)
 		draw_set_transform_matrix(T)
 		var home: bool = S.get("home", false)
-		txt("Çalışma Masası" if home else "Çanta", Vector2(x + pad + 58, y + pad + 14), 17, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
-		txt("Yemek, iksir ve olta yap" if home else "Eşyaların ve tariflerin", Vector2(x + pad + 58, y + pad + 34), 12, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
+		txtw("Çalışma Masası" if home else "Çanta", Vector2(x + pad + 58, y + pad + 14), hw, 17, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txtw("Yemek, iksir ve olta yap" if home else "Eşyaların ve tariflerin", Vector2(x + pad + 58, y + pad + 34), hw, 12, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
 	else:
 		CD.draw(self, T * Transform2D(0.0, Vector2(pcx, pcy + 26)), {"pal": main.npcs[1].pal, "dir": PI / 2.0, "s": 1.15, "time": main.real_time, "wave": false})
 		draw_set_transform_matrix(T)
-		txt("Tolga'nın Dükkânı", Vector2(x + pad + 58, y + pad + 14), 17, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
-		txt("Ne lazımsa bende var dostum!", Vector2(x + pad + 58, y + pad + 34), 12, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
+		txtw("Tolga'nın Dükkânı", Vector2(x + pad + 58, y + pad + 14), hw, 17, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txtw("Ne lazımsa bende var dostum!", Vector2(x + pad + 58, y + pad + 34), hw, 12, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
 	# kapat
 	var cr := Rect2(x + w - 46, y + 10, 36, 36)
 	DU.fc(self, cr.get_center().x, cr.get_center().y, 16, Color(1, 1, 1, 0.12))
@@ -1587,7 +1637,7 @@ func _shop(v: Vector2) -> void:
 		var tr := Rect2(x + pad + i * tw3, ty, tw3, 38)
 		if int(S["tab"]) == i:
 			DU.frr(self, tr.position.x + 3, ty + 3, tw3 - 6, 32, 10, Color("f2c14e"))
-		txt(tabs[i], tr.get_center(), tfs, Color("3a2a08") if int(S["tab"]) == i else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
+		txtw(tabs[i], tr.get_center(), tw3 - 10.0, tfs, Color("3a2a08") if int(S["tab"]) == i else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
 		shop_boxes.append({"r": _tr(T, tr), "a": {"act": "tab", "i": i}})
 	# satırlar
 	var ry := ty + 48.0
@@ -1602,7 +1652,7 @@ func _shop(v: Vector2) -> void:
 		var tx := rr.position.x + 58.0
 		var maxw := rr.size.x - 58.0 - bw - 14.0
 		txt(fit(str(row["name"]), maxw, 14, true), Vector2(tx, ry + 18), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
-		txt(fit(str(row["desc"]), maxw, 11), Vector2(tx, ry + 37), 11, Color(1, 1, 1, 0.62), HORIZONTAL_ALIGNMENT_LEFT)
+		txtw(str(row["desc"]), Vector2(tx, ry + 37), maxw, 11, Color(1, 1, 1, 0.62), HORIZONTAL_ALIGNMENT_LEFT)
 		if row.has("pips"):
 			var pv: Vector2i = row["pips"]
 			for k in pv.y:
@@ -1736,13 +1786,13 @@ func _pause_main(v: Vector2) -> void:
 	var cy := R.y + 34.0
 	txt("Duraklatıldı", Vector2(v.x / 2.0, cy), 24, Color("ffd25e"), HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.8), true)
 	cy += 28.0
-	txt(I18N.t("Gün %d" % main.day_num()) + "  •  " + I18N.t("Seviye %d" % main.lvl) + "  •  " + I18N.t("%d altın" % main.inv["coin"]) + "  •  " + main.clock_text(), Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.72))
+	txtw(I18N.t("Gün %d" % main.day_num()) + "  •  " + I18N.t("Seviye %d" % main.lvl) + "  •  " + I18N.t("%d altın" % main.inv["coin"]) + "  •  " + main.clock_text(), Vector2(v.x / 2.0, cy), bw, 12, Color(1, 1, 1, 0.72))
 	cy += 18.0
 	var qt := I18N.t("Görev %d/%d" % [main.quest_no(), main.quest_total()])
 	if main.qi >= main.QL.size():
 		qt += "  •  " + I18N.t("Köy seviyesi %d" % main.village_lv()) + "  •  " + I18N.t("Mağara katı %d" % int(main.dg["depth"]))
 	qt += "  •  " + I18N.t("Nüfus %d" % main.koy.population())
-	txt(qt, Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.6))
+	txtw(qt, Vector2(v.x / 2.0, cy), bw, 12, Color(1, 1, 1, 0.6))
 	cy += 22.0
 	_big_btn(Rect2(bx, cy, bw, 52), "Devam Et", true, _resume)
 	cy += 62.0

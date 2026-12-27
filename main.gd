@@ -803,7 +803,7 @@ func ambient() -> Color:
 		c = dusk.lerp(gold, (s + 0.12) / 0.2)
 	elif s > -0.42:
 		c = night.lerp(dusk, (s + 0.42) / 0.3)
-	return c.lerp(c * Color(0.72, 0.76, 0.86), rain)
+	return c.lerp(c * Color(0.7, 0.75, 0.86), rain)
 
 
 func _update_sun() -> void:
@@ -3297,33 +3297,60 @@ func set_sfx_vol(v: float) -> void:
 # ============================================================ yağmur (ekran katmanı)
 class Rain:
 	extends Node2D
+	## Damlalar her karede yeniden çizilmez: üç katman bir kez çizilir, sonra yalnızca kaydırılır.
+	const SLANT := 0.18
 	var main
+	var size := Vector2.ZERO
+	var mul := -1.0
+	var layers: Array = []
 
 	func _ready() -> void:
 		visible = false
+		for i in 3:
+			var l := Layer.new()
+			l.i = i
+			layers.append(l)
+			add_child(l)
 
 	func _process(_dt: float) -> void:
 		visible = main.rain > 0.02 and main.state != "loading" and main.fx != null and not main.in_dungeon
-		if visible:
-			queue_redraw()
-
-	func _draw() -> void:
-		if main.fx == null or main.state == "loading" or main.rain <= 0.02:
+		if not visible:
 			return
 		var v := get_viewport_rect().size
+		if v != size or main.fx.mul != mul:
+			size = v
+			mul = main.fx.mul
+			for l in layers:
+				l.queue_redraw()
 		var r: float = main.rain
-		var t: float = main.real_time
-		draw_rect(Rect2(Vector2.ZERO, v), Color(0.45, 0.52, 0.62, r * 0.12))
-		var n := int(170.0 * r * (0.5 + main.fx.mul * 0.5))
-		var pts := PackedVector2Array()
-		for i in n:
-			var h1 := fposmod(sin(i * 12.9898) * 43758.5453, 1.0)
-			var h2 := fposmod(sin(i * 78.233) * 12345.678, 1.0)
-			var sp := 900.0 + h1 * 500.0
-			var y := fposmod(h2 * v.y + t * sp, v.y + 40.0) - 20.0
-			var x := fposmod(h1 * v.x + t * sp * 0.18 + y * 0.18, v.x + 20.0) - 10.0
-			var ln := 12.0 + h2 * 10.0
-			pts.append(Vector2(x, y))
-			pts.append(Vector2(x - ln * 0.18, y - ln))
-		if pts.size() > 0:
-			draw_multiline(pts, Color(0.8, 0.86, 0.95, 0.42 * r), 1.2)
+		var th := size.y + 40.0
+		for l in layers:
+			var s := fposmod(main.real_time * (920.0 + 210.0 * l.i), th)
+			l.position = Vector2(s * SLANT, s - 20.0)
+			l.modulate.a = 0.42 * r * clampf(r * 3.0 - l.i, 0.0, 1.0)
+
+	class Layer:
+		extends Node2D
+		const SL := 0.18   # SLANT ile aynı
+		var i := 0
+
+		func _draw() -> void:
+			var P = get_parent()
+			var th: float = P.size.y + 40.0
+			var ex: float = th * SL
+			var w: float = P.size.x + ex * 2.0
+			var n := int(57.0 * (0.5 + P.mul * 0.5) * w / maxf(P.size.x, 1.0))
+			var pts := PackedVector2Array()
+			for k in n:
+				var h1 := fposmod(sin((k + i * 211) * 12.9898) * 43758.5453, 1.0)
+				var h2 := fposmod(sin((k + i * 211) * 78.233) * 12345.678, 1.0)
+				var p := Vector2(h1 * w - ex, h2 * th)
+				var d := Vector2(SL, 1.0) * (12.0 + h2 * 10.0)
+				pts.append(p)
+				pts.append(p - d)
+				# bir ekran boyu yukarıdaki eşi: kayarken boşluk kalmaz
+				var q := p - Vector2(ex, th)
+				pts.append(q)
+				pts.append(q - d)
+			if pts.size() > 0:
+				draw_multiline(pts, Color(0.8, 0.86, 0.95), 1.2)

@@ -8,6 +8,23 @@ var parts: Array = []    # k: 0 kare, 1 kıvılcım, 2 toz, 3 duman, 4 yaprak, 5
 var floats: Array = []
 var rings: Array = []
 var mul := 1.0
+static var ring_tex: ImageTexture
+
+
+## Yağmur damlası gibi küçük halkalar için bir kez hazırlanan doku
+static func _make_ring() -> void:
+	var im := Image.create(48, 48, false, Image.FORMAT_RGBA8)
+	for y in 48:
+		for x in 48:
+			var d := Vector2(x - 23.5, y - 23.5).length()
+			im.set_pixel(x, y, Color(1, 1, 1, clampf(2.6 - absf(d - 20.5), 0.0, 1.0)))
+	ring_tex = ImageTexture.create_from_image(im)
+
+
+func _ready() -> void:
+	if ring_tex == null:
+		_make_ring()
+
 
 
 func burst(p: Vector2, col: Color, n: int, spd: float = 90.0) -> void:
@@ -88,6 +105,10 @@ func _draw() -> void:
 	for r in rings:
 		var c: Color = r["col"]
 		c.a = clampf(r["life"] / r["L"], 0.0, 1.0) * 0.7
+		if r["max"] <= 10.0:
+			var k: float = r["r"] * 1.15
+			draw_texture_rect(ring_tex, Rect2(r["p"] - Vector2(k, k * 0.4), Vector2(k * 2.0, k * 0.8)), false, c)
+			continue
 		draw_polyline(DU.ell(r["p"].x, r["p"].y, r["r"], r["r"] * 0.4, 0.0, 20) + PackedVector2Array([r["p"] + Vector2(r["r"], 0)]), c, r["w"], true)
 	for q in parts:
 		var a := clampf(q["life"] / q["max"], 0.0, 1.0)
@@ -121,6 +142,6 @@ func _draw() -> void:
 		var size := int((15.0 if f["big"] else 12.0) * pop)
 		var col: Color = f["col"]
 		col.a = clampf(f["life"] * 2.0, 0.0, 1.0)
-		var pos: Vector2 = f["p"] + Vector2(-80, size * 0.35)
-		draw_string_outline(font, pos, f["s"], HORIZONTAL_ALIGNMENT_CENTER, 160, size, 4, Color(0.08, 0.06, 0.12, col.a * 0.85))
-		draw_string(font, pos, f["s"], HORIZONTAL_ALIGNMENT_CENTER, 160, size, col)
+		var pos: Vector2 = f["p"] + Vector2(-170, size * 0.35)
+		draw_string_outline(font, pos, f["s"], HORIZONTAL_ALIGNMENT_CENTER, 340, size, 4, Color(0.08, 0.06, 0.12, col.a * 0.85))
+		draw_string(font, pos, f["s"], HORIZONTAL_ALIGNMENT_CENTER, 340, size, col)
