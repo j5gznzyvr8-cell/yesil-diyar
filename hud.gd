@@ -39,7 +39,24 @@ var confetti: Array = []
 var map_view
 var map_marks
 var tip_rect := Rect2()
-var pause_page := "main"
+## Kartlar (konuşma, dükkân, duraklatma) bu betiğin ikinci bir kopyasında çizilir: kart açılırken
+## arkadaki göstergeler her karede baştan çizilmesin. Kopyada base dolu, asıl arayüzde cards dolu.
+var base = null
+var cards = null
+var ui_key: Array = []
+var idle_t := 0.0
+var card_t := 0.0
+var wake_t := 0.0
+var touch_at := -99.0
+var _pp := "main"
+var pause_page: String:
+	get:
+		return base._pp if base != null else _pp
+	set(p):
+		if base != null:
+			base._pp = p
+		else:
+			_pp = p
 var lic_lines := PackedStringArray()
 var ach_page := 0
 var ach_pops: Array = []
@@ -56,6 +73,8 @@ func _ready() -> void:
 	bold = FontVariation.new()
 	bold.base_font = font
 	bold.variation_embolden = 0.7
+	if base != null:
+		return
 	map_view = MapView.new()
 	map_view.hud = self
 	var mm := ShaderMaterial.new()
@@ -65,6 +84,14 @@ func _ready() -> void:
 	map_marks = MapMarks.new()
 	map_marks.hud = self
 	add_child(map_marks)
+	cards = get_script().new()
+	cards.base = self
+	cards.main = main
+	cards.visible = false
+	cards.dlg_boxes = dlg_boxes
+	cards.shop_boxes = shop_boxes
+	cards.pause_boxes = pause_boxes
+	add_child(cards)
 
 
 func vp() -> Vector2:
@@ -110,6 +137,7 @@ func overlay_open() -> bool:
 # ------------------------------------------------------------ dokunma
 ## Dokunma başladı/bitti. true dönerse dokunma kullanıldı.
 func on_touch(idx: int, p: Vector2, pressed: bool) -> bool:
+	wake()
 	if not pressed:
 		if idx == joy_id:
 			joy_id = -1
@@ -200,6 +228,7 @@ func on_touch(idx: int, p: Vector2, pressed: bool) -> bool:
 
 
 func on_drag(idx: int, p: Vector2) -> void:
+	wake()
 	if main.map_open and map_touch.has(idx):
 		var old: Vector2 = map_touch[idx]
 		if map_touch.size() >= 2:
@@ -232,12 +261,43 @@ func joy_vec() -> Vector2:
 	return (d / 60.0).limit_length(1.0)
 
 
+## Ekrana dokunuldu: kart bir süre her karede çizilir, menüde kare hızı düşürülmez
+func wake() -> void:
+	wake_t = 0.4
+	touch_at = main.real_time
+
+
 func _process(dt: float) -> void:
+	if base != null or main == null:
+		return
 	hurt_flash = maxf(0.0, hurt_flash - dt * 2.5)
 	act_t -= dt
-	queue_redraw()
-	map_view.queue_redraw()
-	map_marks.queue_redraw()
+	wake_t -= dt
+	idle_t -= dt
+	card_t -= dt
+	var card: bool = main.state == "play" and (main.dialog != null or main.shop != null or main.paused or main.sleep_fx != null or main.trans != null)
+	var key := [main.state, main.dialog.get("t0", 0.0) if main.dialog != null else -1.0, main.shop["t0"] if main.shop != null else -1.0,
+		main.paused, main.map_open, main.sleep_fx != null, main.trans != null]
+	if key != ui_key:
+		ui_key = key
+		idle_t = 0.0
+		wake_t = maxf(wake_t, 0.4)
+	# arkadaki göstergeler: kart açıkken, hareketli bir şey yoksa saniyede 6 kez yeter
+	var moving: bool = banner != null or not confetti.is_empty() or not ach_pops.is_empty() or not flyers.is_empty() or main.toast_t > 0.0 or hurt_flash > 0.0
+	if not card or moving or idle_t <= 0.0:
+		idle_t = 0.16
+		queue_redraw()
+	if main.map_open or not card:
+		map_view.queue_redraw()
+		map_marks.queue_redraw()
+	# kart: açılırken ve dokunurken her karede, sonra saniyede 20 kez
+	cards.visible = card
+	if card:
+		var busy: bool = wake_t > 0.0 or main.sleep_fx != null or main.trans != null or (main.shop != null and main.shop["msg_t"] > 0.0)
+		if busy or card_t <= 0.0:
+			card_t = 0.05
+			cards.safe = safe
+			cards.queue_redraw()
 
 
 # ------------------------------------------------------------ çizim yardımcıları
@@ -517,6 +577,9 @@ func _draw() -> void:
 	if main == null:
 		return
 	var v := vp()
+	if base != null:
+		_draw_cards(v)
+		return
 	if main.state == "loading":
 		_loading(v)
 		return
@@ -639,12 +702,17 @@ func _draw() -> void:
 		_tip(v)
 	else:
 		tip_rect = Rect2()
+	if main.map_open:
+		draw_rect(Rect2(Vector2.ZERO, v), Color(0.05, 0.06, 0.1, 0.94))
+
+
+func _draw_cards(v: Vector2) -> void:
+	if main.state != "play":
+		return
 	if main.dialog != null:
 		_dialog(v)
 	if main.shop != null:
 		_shop(v)
-	if main.map_open:
-		draw_rect(Rect2(Vector2.ZERO, v), Color(0.05, 0.06, 0.1, 0.94))
 	if main.sleep_fx != null:
 		_sleep(v)
 	if main.trans != null:

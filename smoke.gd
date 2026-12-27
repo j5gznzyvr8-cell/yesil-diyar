@@ -645,6 +645,32 @@ func _stage12() -> void:
 	main.rain = 0.0
 	await _until(func(): return false, 5)
 	_check("yağmur bitince gizleniyor", int(not main.rain_node.visible), 1)
+	# menüler ayrı katmanda: açılınca görünür, düğmeleri çalışır, kapanınca gizlenir
+	main.battery = false
+	main.dialog = null
+	main.open_shop()
+	await _until(func(): return false, 30)
+	var sb: int = H.shop_boxes.size()
+	_check("dükkân kartı açık", int(H.cards.visible and sb >= 5), 1)
+	H.on_touch(0, H.shop_boxes[2]["r"].get_center(), true)
+	H.on_touch(0, Vector2.ZERO, false)
+	_check("dükkân sekmesi değişti", int(main.shop != null and int(main.shop["tab"]) == 1), 1)
+	main.close_shop()
+	await _until(func(): return false, 4)
+	_check("dükkân kartı kapandı", int(not H.cards.visible), 1)
+	main.set_paused(true)
+	await _until_paused(30)
+	main._frame_cap()
+	_check("menü açılırken tam hız", int(Engine.max_fps == 60), 1)
+	_check("duraklatma düğmeleri", int(H.pause_boxes.size() >= 5), 1)
+	H.pause_page = "settings"
+	await _until_paused(12)
+	_check("ayarlar sayfası", int(H.pause_boxes.size() >= 8), 1)
+	H.touch_at = main.real_time - 5.0
+	main._frame_cap()
+	_check("menüde beklerken 30", int(Engine.max_fps == 30), 1)
+	main.set_paused(false)
+	Engine.max_fps = 0
 
 
 func _fish_guide_done() -> bool:

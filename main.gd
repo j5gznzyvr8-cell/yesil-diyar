@@ -1104,7 +1104,8 @@ func toast(s: String) -> void:
 ## Isınmayı azaltır: pil tasarrufunda ve hareketsiz ekranlarda saniyede 30 kare
 func _frame_cap() -> void:
 	# dükkân ve konuşma kartlarında düşürülmez: kart açılınca oyun takılıyor gibi görünüyordu
-	var calm: bool = state == "title" or paused or map_open
+	# duraklatma ve haritada da açılırken ve dokunurken tam hız, dokunulmayınca 30
+	var calm: bool = state == "title" or ((paused or map_open) and real_time - hud.touch_at > 1.5)
 	var want := 30 if (battery or calm) else 60
 	if Engine.max_fps != want:
 		Engine.max_fps = want
@@ -1206,6 +1207,11 @@ func _process(dt: float) -> void:
 	if paused:
 		_camera()
 		_update_lights()
+		if save_t < 1.0:
+			save_t -= dt
+			if save_t <= 0.0:
+				save_t = 12.0
+				save_game()
 		return
 	fx.update(dt)
 	ground_fx.update(dt)
@@ -2574,7 +2580,7 @@ func open_shop() -> void:
 
 func close_shop() -> void:
 	shop = null
-	save_game()
+	save_t = minf(save_t, 0.6)
 
 
 func _shop_msg(t: String, c: Color) -> void:
@@ -3223,8 +3229,9 @@ func set_paused(v: bool) -> void:
 	paused = v
 	if v:
 		paused_at = real_time
+		hud.wake()
 		hud.pause_page = "main"
-		save_game()
+		save_t = minf(save_t, 0.6)   # kayıt menü açıldıktan hemen sonra: açılış takılmasın
 	_release_input()
 
 
