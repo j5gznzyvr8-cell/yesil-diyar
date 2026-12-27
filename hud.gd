@@ -1826,12 +1826,12 @@ func _pause_about(v: Vector2) -> void:
 	var w := minf(v.x - 32.0, 360.0) - 40.0
 	var lines := _wrap("El çizimi bir açık dünya macerası. Bütün çizimler, müzikler ve sesler bu oyun için koddan üretildi.\n\nGizlilik: Oynamak için internet gerekmez, kayıtların yalnızca telefonunda durur. Ödüllü reklamları Google AdMob gösterir; AdMob bunun için reklam kimliği gibi cihaz bilgilerini kullanabilir.", w, 12)
 	var pn: bool = main.ads != null and main.ads.privacy_needed()
-	var R := _page_begin(v, 296.0 + (54.0 if pn else 0.0) + lines.size() * 17.0)
+	var R := _page_begin(v, 310.0 + (54.0 if pn else 0.0) + lines.size() * 17.0)
 	var bx: float = R.x + 20.0
 	var bw: float = R.z - 40.0
 	var cy: float = R.y + 40.0
 	_logo(Vector2(v.x / 2.0, cy + 10.0), 0.62)
-	cy += 52.0
+	cy += 66.0
 	txt(I18N.t("Sürüm %s" % main.VERSION), Vector2(v.x / 2.0, cy), 12, Color(1, 1, 1, 0.7))
 	cy += 22.0
 	for ln in lines:
