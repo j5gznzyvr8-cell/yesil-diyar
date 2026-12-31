@@ -197,11 +197,14 @@ func _caught() -> void:
 	stage = "done"
 	t = 0.0
 	var F: Dictionary = FISH[fish]
-	main.inv["fish_" + fish] += 1
+	var got: int = main.bag_add("fish_" + fish, 1)
 	main.on_fish_caught(fish)
 	main.snd.play("yakaladin", null, 0.0, 0.0)
 	main.fx.burst(target + Vector2(0, -6), Color(0.85, 0.95, 1.0), 12, 120.0)
-	main.fx.text(main.player.position + Vector2(0, -46), "+1 " + str(F["n"]), Color("bff0ff"), true)
+	if got > 0:
+		main.fx.text(main.player.position + Vector2(0, -46), "+1 " + str(F["n"]), Color("bff0ff"), true)
+	else:
+		main._say_full("fish_" + fish, main.player.position + Vector2(0, -46))
 	main.haptic(50)
 
 

@@ -6,16 +6,17 @@ extends Node
 const TIPS := {
 	"move": {"t": "Ekranın sol yarısına basılı tut ve sürükle: yürürsün.", "to": "joy", "d": 16.0},
 	"act": {"t": "Yeşil düğme: konuş, aç, topla, gir. Yakınında bir şey olunca yazısı değişir.", "to": "act", "d": 10.0},
-	"attack": {"t": "Kırmızı düğme: vur. Ağaçlara vurarak odun, kayalara vurarak taş toplarsın.", "to": "atk", "d": 14.0},
+	"attack": {"t": "Kırmızı düğme: vur. Ağaçtan odun, kayadan taş toplarsın. Çok vurursan yorulursun.", "to": "atk", "d": 14.0},
 	"quest": {"t": "Sol üstte görevin yazar. Sarı ok seni hedefe götürür.", "to": "quest", "d": 8.0},
 	"map": {"t": "Mini haritaya dokun: büyük harita açılır.", "to": "map", "d": 9.0},
-	"bag": {"t": "Çanta: balıkların, hasadın ve yemeklerin burada.", "to": "bag", "d": 8.0},
+	"bag": {"t": "Çanta: topladığın her şey burada. Dolunca Tolga'dan büyüğünü al.", "to": "bag", "d": 8.0},
 	"eat": {"t": "Canın azaldı! Ye düğmesiyle böğürtlen ye.", "to": "eat", "d": 8.0},
 	"night": {"t": "Gece oldu: mor gölgeler çıkar. Akşam evinde uyuyabilirsin.", "to": "", "d": 8.0},
 	"dungeon": {"t": "Bir odaya girince parmaklıklar iner; hepsini yenince açılır. Küpleri kır!", "to": "", "d": 8.0},
 	"boss": {"t": "Yerdeki kırmızı çemberlerden uzak dur: saldırı oraya iner.", "to": "", "d": 6.0},
 	"fish": {"t": "Olta aldın! Su kenarına git, yeşil düğme \"Balık tut\" olur.", "to": "act", "d": 9.0},
 	"farm": {"t": "Tohum aldın! Evinin sağındaki tarlaya ek ve her gün sula.", "to": "", "d": 9.0},
+	"danger": {"t": "Canavarın önünde kırmızı iz görürsen kaç: saldırı oraya geliyor!", "to": "", "d": 7.0},
 	"boat": {"t": "Kayığın var! Suya doğru yürü, kendiliğinden binersin; derin sulara açılabilirsin.", "to": "", "d": 9.0},
 }
 const BASIC := ["move", "act", "attack", "quest", "map", "bag"]
@@ -113,6 +114,10 @@ func _next() -> String:
 		return "map"
 	if not _has("eat") and M.hp * 2 <= M.max_hp and int(M.inv["berry"]) > 0:
 		return "eat"
+	if not _has("danger"):
+		for e in M.enemies:
+			if e.st == "wind" and e.position.distance_to(M.player.position) < 220.0:
+				return "danger"
 	if not _has("night") and M.darkness() > 0.35:
 		return "night"
 	if not _has("bag") and played > 60.0:

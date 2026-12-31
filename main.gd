@@ -36,12 +36,21 @@ const SAVE_TMP := "user://kayit.yeni"
 const SAVE_BAK := "user://kayit.yedek"
 const SET_PATH := "user://ayarlar.json"
 const ETYPES := {
-	"slime": {"hp": 4, "sp": 63.0, "r": 11.0, "atk": 1, "sight": 250.0, "c0": 1, "c1": 3},
-	"shadow": {"hp": 6, "sp": 98.0, "r": 12.0, "atk": 2, "sight": 320.0, "c0": 2, "c1": 5},
-	"golem": {"hp": 13, "sp": 46.0, "r": 16.0, "atk": 2, "sight": 230.0, "c0": 4, "c1": 8},
-	"bat": {"hp": 3, "sp": 112.0, "r": 9.0, "atk": 1, "sight": 280.0, "c0": 1, "c1": 2},
-	"boss": {"hp": 200, "sp": 52.0, "r": 28.0, "atk": 1, "sight": 900.0, "c0": 0, "c1": 0},
+	"slime": {"hp": 4, "hits": 3.4, "sp": 66.0, "r": 11.0, "atk": 1, "sight": 260.0, "c0": 1, "c1": 3},
+	"shadow": {"hp": 6, "hits": 4.4, "sp": 104.0, "r": 12.0, "atk": 2, "sight": 330.0, "c0": 2, "c1": 5},
+	"boar": {"hp": 8, "hits": 6.4, "sp": 82.0, "r": 14.0, "atk": 2, "sight": 270.0, "c0": 3, "c1": 6},
+	"golem": {"hp": 12, "hits": 9.0, "sp": 50.0, "r": 16.0, "atk": 2, "sight": 250.0, "c0": 5, "c1": 9},
+	"bat": {"hp": 3, "hits": 2.4, "sp": 116.0, "r": 9.0, "atk": 1, "sight": 290.0, "c0": 1, "c1": 2},
+	"boss": {"hp": 60, "hits": 46.0, "sp": 56.0, "r": 28.0, "atk": 2, "sight": 900.0, "c0": 0, "c1": 0},
 }
+const MAX_HP := 12               # en fazla 6 kalp
+## Çanta: her malzemeden en çok kaç tane taşınır (Tolga'da büyütülür)
+const BAG_CAP := [20, 40, 70, 110, 150]
+const BAG_KEYS := ["wood", "stone", "berry", "gel", "fish_sazan", "fish_hamsi", "fish_alabalik", "fish_yayin", "fish_altin", "havuc", "misir", "kabak"]
+# yorulma
+const STA_FIGHT := 15.0          # bir vuruşun yorgunluğu (100 üzerinden)
+const STA_WORK := 6.0            # ağaç, kaya
+const TIRED_T := 1.5
 const QUESTS := [
 	{"t": "Kışa Hazırlık", "kind": "wood", "goal": 10,
 		"d": "Hoş geldin yolcu! Ben Arda, bu köyün muhtarıyım. Meydanın güneyindeki kulübe artık senin; akşam olunca orada uyuyabilirsin.\nKöyümüz kışa hazırlanıyor. Bana 10 odun getirir misin? Ağaçlara vurarak odun toplayabilirsin."},
@@ -76,7 +85,8 @@ const ITEM_NAMES := {"berry": "böğürtlen", "gel": "jöle", "fish": "balık", 
 	"havuc": "havuç", "misir": "mısır", "kabak": "balkabağı", "iksir": "Şifa İksiri", "izgara": "Izgara Balık",
 	"corba": "Sebze Çorbası", "turta": "Kabak Turtası"}
 const UPGRADES := [
-	{"key": "hp", "name": "Dayanıklılık", "desc": "Her seviye +1 kalp", "costs": [40, 80, 140, 220, 330, 480, 680, 950]},
+	{"key": "bag", "name": "Büyük Çanta", "desc": "Her malzemeden daha çok taşırsın", "costs": [60, 150, 320, 650]},
+	{"key": "hp", "name": "Dayanıklılık", "desc": "Her seviye +1 kalp", "costs": [80, 240]},
 	{"key": "pow", "name": "Güç", "desc": "Her seviye +1 hasar", "costs": [60, 130, 240, 380, 560, 800, 1100, 1500]},
 	{"key": "spd", "name": "Çeviklik", "desc": "Her seviye %8 daha hızlı", "costs": [30, 70, 120]},
 	{"key": "mag", "name": "Mıknatıs", "desc": "Eşyaları uzaktan çeker", "costs": [25, 60]},
@@ -165,7 +175,14 @@ var max_hp := 4          # 2 kalp
 var bonus := 0
 var weapon_i := 0
 var owned: Array = [true, false, false, false, false, false]
-var up := {"hp": 0, "pow": 0, "spd": 0, "mag": 0}
+var up := {"hp": 0, "pow": 0, "spd": 0, "mag": 0, "bag": 0}
+var sta := 100.0          # güç çubuğu
+var tired := 0.0          # soluklanma süresi
+var sta_wait := 0.0
+var tired_said := false
+var news := false
+var refund := 0            # eski kayıttan geri ödenen altın (açılışta söylenir)
+var full_t := 0.0         # "çantan dolu" uyarısını sık sık tekrarlama
 var lantern := false
 var house_lv := 1
 var rest_t := 0.0
@@ -233,7 +250,7 @@ var show_fps := false
 var guide_on := true
 var battery := false
 var lang := ""
-const VERSION := "1.0.1"
+const VERSION := "1.0.2"
 const PRIVACY_URL := "https://j5gznzyvr8-cell.github.io/gizlilik.html"
 var gfx := 1                      # 0 Düşük, 1 Orta, 2 Yüksek
 var paused := false
@@ -411,6 +428,50 @@ const AD_MAT := {"wood": 15, "stone": 10}     # bir reklamın verdiği en çok m
 ## Bir reklamın verdiği en çok altın
 func ad_coin() -> int:
 	return 60 + lvl * 10
+
+
+## Çantada her malzemeden taşınabilecek en çok sayı
+func bag_cap() -> int:
+	return int(BAG_CAP[clampi(int(up["bag"]), 0, BAG_CAP.size() - 1)])
+
+
+func bag_full(k: String) -> bool:
+	return BAG_KEYS.has(k) and int(inv[k]) >= bag_cap()
+
+
+## Çantaya koyar, sığanı döndürür (fazlası varsa eldekiler silinmez, yalnızca yenisi girmez)
+func bag_add(k: String, n: int) -> int:
+	var a := n
+	if BAG_KEYS.has(k):
+		a = clampi(bag_cap() - int(inv[k]), 0, n)
+	inv[k] += a
+	if a > 0 and hud != null:
+		hud.picked(k)
+	return a
+
+
+func _say_full(k: String, at: Vector2) -> void:
+	if real_time < full_t:
+		return
+	full_t = real_time + 1.6
+	fx.text(at, "Çantan dolu", Color("ffb347"), true)
+	snd.play("dolu", null, -2.0, 0.03)
+	haptic(20)
+	hud.picked(k)
+	if not tips.done.has("full"):
+		toast("Çantan dolu · Tolga'dan büyüt")
+		tips.done["full"] = true
+		save_settings()
+
+
+## +1 kalp. En fazla 6 kalp; zaten doluysa false.
+func add_heart() -> bool:
+	if max_hp >= MAX_HP:
+		hp = max_hp
+		return false
+	max_hp = mini(MAX_HP, max_hp + 2)
+	hp = max_hp
+	return true
 
 
 func _give(d: Dictionary) -> void:
@@ -739,6 +800,20 @@ func start_play() -> void:
 	cam.reset_smoothing()
 	if not has_save:
 		get_tree().create_timer(0.8).timeout.connect(_talk_arda)
+	elif news:
+		get_tree().create_timer(0.8).timeout.connect(_show_news)
+
+
+## Eski kayıtla gelen oyuncuya bu sürümde değişenleri bir kez anlatır
+func _show_news() -> void:
+	if not news or dialog != null or shop != null or in_dungeon:
+		return
+	news = false
+	var t := I18N.t("• Canavarlar güçlendi, yaban domuzu geldi.\n• Vurdukça yorulursun: çubuk bitince soluklan.\n• Malzemeler artık çantada. Tolga'dan büyütebilirsin.\n• En fazla 6 kalp olur.")
+	if refund > 0:
+		t += "\n\n" + I18N.t("Fazla kalplerin için %d altın geri verildi." % refund)
+	open_dialog("Yenilikler", t, [{"l": "Tamam"}])
+	save_game()
 
 
 func new_world() -> void:
@@ -1321,6 +1396,8 @@ func _game_step(dt: float) -> void:
 	if p.boat:
 		sp = 150.0
 	sp *= 1.0 + up["spd"] * 0.08 + (0.2 if rest_t > 0.0 else 0.0)
+	if tired > 0.0:
+		sp *= 0.8
 	if p.moving and p.atk <= 0.0:
 		p.dir = mv.angle()
 	var before: Vector2 = p.position
@@ -1399,7 +1476,8 @@ func _game_step(dt: float) -> void:
 	p.atk = maxf(0.0, p.atk - dt)
 	p.inv_t = maxf(0.0, p.inv_t - dt)
 	p.kx = kb.x
-	if (attack_held or Input.is_physical_key_pressed(KEY_SPACE)) and atk_cd <= 0.0 and not fishing.active:
+	_update_stamina(dt)
+	if (attack_held or Input.is_physical_key_pressed(KEY_SPACE)) and atk_cd <= 0.0 and tired <= 0.0 and not fishing.active:
 		_start_attack()
 	if hit_t > 0.0:
 		hit_t -= dt
@@ -1539,11 +1617,13 @@ func _make_enemy(type: String, pos: Vector2):
 	var T: Dictionary = ETYPES[type]
 	var e = A.Enemy.new()
 	e.type = type
-	e.hp = T["hp"]
-	e.max_hp = T["hp"]
+	e.hp = enemy_hp(type)
+	e.max_hp = e.hp
 	e.r = T["r"]
 	e.sp = T["sp"]
-	e.atk = T["atk"]
+	e.atk = enemy_atk(type)
+	e.cd = randf_range(0.8, 2.0)
+	e.side = 1.0 if randf() < 0.5 else -1.0
 	e.sight = T["sight"]
 	e.t = randf() * 10.0
 	e.position = pos
@@ -1552,10 +1632,33 @@ func _make_enemy(type: String, pos: Vector2):
 	return e
 
 
-## Seçkin düşman: 3 kat can, daha iri, altın parıltılı, 3 kat ödül
+## Silahın vuruş gücü. Yavaş silahın sayısı büyük ama vuruşu seyrek: karşılaştırma için düzeltilir.
+func _ref_dmg() -> float:
+	var wp := _weapon()
+	return maxf(1.0, float(dmg_val()) - (2.0 if pow_t > 0.0 else 0.0) - float(wp["dmg"]) * (1.0 - minf(1.0, 0.36 / float(wp["cd"]))))
+
+
+## Düşmanın canı "kaç vuruşta ölür" diye hesaplanır. En iyi silah ve güçle ETYPES'taki "hits" kadar,
+## zayıf silahla bunun en çok 1,6 katı. İlk seviyelerde daha az.
+func enemy_hp(type: String, mul: float = 1.0) -> int:
+	var T: Dictionary = ETYPES[type]
+	var dv := _ref_dmg()
+	var best := 6.0 + 8.0 + 3.0 + floorf((lvl - 1) / 2.0)
+	var gear := clampf(dv / best, 0.0, 1.0)
+	var soft := lerpf(0.62, 1.0, clampf((lvl - 1) / 5.0, 0.0, 1.0))
+	var hits: float = float(T["hits"]) * (1.0 + 0.6 * (1.0 - gear)) * soft * mul
+	return maxi(int(T["hp"]) if lvl < 3 and type != "boss" else 2, ceili(hits * dv))
+
+
+## Düşmanın vuruşu seviyeyle yavaş artar (6 kalbe göre)
+func enemy_atk(type: String) -> int:
+	return int(ETYPES[type]["atk"]) + (1 if lvl >= 18 else 0) + (1 if lvl >= 40 else 0)
+
+
+## Seçkin düşman: 2,2 kat can, daha iri, altın parıltılı, 3 kat ödül
 func make_elite(e) -> void:
 	e.elite = true
-	e.hp = roundi(e.hp * 3.0)
+	e.hp = roundi(e.hp * 2.2)
 	e.max_hp = e.hp
 	e.coin_mul *= 3.0
 	e.atk += 1
@@ -1577,12 +1680,13 @@ func _try_spawn() -> void:
 		type = "shadow"
 	elif b == 6 and randf() < 0.65:
 		type = "golem"
+	elif (b == 3 or b == 4) and (lvl >= 3 or qi >= 3) and randf() < (0.4 if b == 4 else 0.22):
+		type = "boar"
 	var e = _make_enemy(type, pos)
-	var m := 1.0 + maxf(0.0, pos.length() / TILE - 25.0) / 80.0
-	m *= 1.0 + (lvl - 1) * 0.12
-	e.hp = roundi(e.hp * m)
-	e.atk += floori((lvl - 1) / 9.0)
-	e.coin_mul = m
+	# uzak diyarlar biraz daha çetin, ödülü daha büyük
+	var far := maxf(0.0, pos.length() / TILE - 25.0) / 80.0
+	e.hp = roundi(e.hp * (1.0 + minf(0.35, far * 0.25)))
+	e.coin_mul = (1.0 + far) * (1.0 + (lvl - 1) * 0.12)
 	if lvl >= 4 and randf() < minf(0.3, 0.06 + lvl * 0.005):
 		make_elite(e)
 	e.max_hp = e.hp
@@ -1602,6 +1706,7 @@ func _update_enemies(dt: float, in_village: bool) -> void:
 		e.spawn = minf(1.0, e.spawn + dt * 2.2)
 		e.t += dt
 		e.flash -= dt
+		e.kb_n -= dt
 		e.target = player.position
 		if e.type == "boss":
 			if dungeon != null:
@@ -1620,10 +1725,18 @@ func _update_enemies(dt: float, in_village: bool) -> void:
 				dead.append(e)
 				continue
 		var dir := Vector2.ZERO
+		if e.st != "" and in_village:
+			e.st = ""
 		if d < e.sight and not in_village:
 			dir = dv / d
 			if e.type == "bat":
 				dir = dir.rotated(sin(e.t * 4.0 + e.wa * 3.0) * 0.85)
+			elif e.type == "shadow" and d > 60.0:
+				dir = dir.rotated(e.side * 0.75)   # yandan dolanır
+			if _enemy_act(e, dt, dv, d):
+				continue
+			if e.cd <= 0.0 and d < float(MOVES[e.type]["min"]):
+				dir = -dv / d      # hız almak için geri çekilir
 		else:
 			e.wt -= dt
 			if e.wt <= 0.0:
@@ -1657,6 +1770,114 @@ func _update_enemies(dt: float, in_village: bool) -> void:
 	for e in dead:
 		enemies.erase(e)
 		e.queue_free()
+
+
+## Canavarların özel saldırıları: önce işaret verir (wind), sonra saldırır (go), sonra dinlenir (rest).
+## Bu kare burada hareket ettirildiyse true döner.
+const MOVES := {
+	"slime": {"min": 34.0, "max": 150.0, "wind": 0.45, "go": 0.36, "rest": 0.35, "cd": 2.6},
+	"shadow": {"min": 40.0, "max": 190.0, "wind": 0.38, "go": 0.30, "rest": 0.6, "cd": 2.4},
+	"bat": {"min": 40.0, "max": 170.0, "wind": 0.32, "go": 0.36, "rest": 0.5, "cd": 2.0},
+	"boar": {"min": 60.0, "max": 250.0, "wind": 0.7, "go": 0.85, "rest": 0.6, "cd": 2.8},
+	"golem": {"min": 0.0, "max": 82.0, "wind": 0.9, "go": 0.12, "rest": 0.8, "cd": 2.6},
+}
+
+
+func _enemy_act(e, dt: float, dv: Vector2, d: float) -> bool:
+	var A_: Dictionary = MOVES[e.type]
+	if e.st == "":
+		e.cd -= dt
+		# çok yakınsa önce biraz geri çekilir; çekilemezse olduğu yerden saldırır
+		if e.cd > 0.0 or (d < A_["min"] and e.cd > -1.2) or d > A_["max"] or e.spawn < 1.0 or player.dying > 0.0:
+			return false
+		e.st = "wind"
+		e.st_t = A_["wind"]
+		e.st_d = e.st_t
+		e.aim = dv / d
+		if e.type == "boar":
+			snd.play("domuz", e.position, 0.0, 0.08)
+		elif e.type == "golem":
+			snd.play("golem_hazir", e.position, 0.0, 0.06)
+	e.st_t -= dt
+	var mv := Vector2.ZERO
+	match e.st:
+		"wind":
+			if e.st_t > 0.18:
+				e.aim = dv / d   # son anda yön kilitlenir: kaçılabilir
+			if e.type == "boar" and randf() < dt * 14.0:
+				fx.dust(e.position - e.aim * 12.0, Color(0.72, 0.62, 0.45, 0.8), 1)
+			if e.st_t <= 0.0:
+				e.st = "go"
+				e.st_t = A_["go"]
+				e.st_d = e.st_t
+				match e.type:
+					"slime": e.go = clampf(d + 14.0, 60.0, 155.0) / e.st_d
+					"shadow": e.go = 430.0
+					"bat": e.go = 380.0
+					"boar":
+						e.go = 335.0
+						snd.play("kosu", e.position, 0.0, 0.08)
+					"golem":
+						e.go = 0.0
+				if e.type == "shadow" or e.type == "slime":
+					snd.play("atil", e.position, -3.0, 0.12)
+		"go":
+			mv = e.aim * e.go
+			if e.type == "boar" and randf() < dt * 30.0:
+				fx.dust(e.position, Color(0.78, 0.7, 0.52, 0.7), 1)
+			if e.st_t <= 0.0:
+				if e.type == "golem":
+					_golem_slam(e)
+				_enemy_rest(e, A_["rest"])
+		"rest", "stun":
+			if e.st_t <= 0.0:
+				e.st = ""
+				e.cd = A_["cd"] * randf_range(0.8, 1.35) * (0.75 if e.elite else 1.0)
+				e.side = -e.side
+	e.vel *= pow(0.003, dt)
+	var step: Vector2 = (mv + e.vel) * dt
+	var was: Vector2 = e.position
+	if e.type == "shadow" and not in_dungeon:
+		e.position += step
+	else:
+		_move_body(e, step, e.r * 0.8)
+	if e.type == "boar" and e.st == "go" and was.distance_to(e.position) < step.length() * 0.35:
+		# ağaca ya da duvara tosladı: sersemler, bu sırada daha çok hasar alır
+		e.st = "stun"
+		e.st_t = 1.6
+		e.st_d = 1.6
+		snd.play("tas_dusus", e.position, -4.0, 0.1)
+		fx.sparks(e.position + e.aim * 14.0 + Vector2(0, -10), 8)
+		shake = maxf(shake, 3.0)
+	var lim: float = (WorldS.VILLAGE_R + 1.0) * TILE
+	if e.position.length() < lim and not in_dungeon:
+		e.position = e.position.normalized() * lim
+	if e.type != "golem" and e.st != "stun" and e.position.distance_to(player.position) < e.r + 11.0 and e.fade > 0.5:
+		var strong: int = 1 if e.type == "boar" and e.st == "go" else 0
+		hurt_player(e.atk + strong, e.position)
+	return true
+
+
+func _enemy_rest(e, t: float) -> void:
+	e.st = "rest"
+	e.st_t = t
+	e.st_d = t
+
+
+const SLAM_R := 74.0
+
+
+func _golem_slam(e) -> void:
+	var p: Vector2 = e.position + Vector2(0, -2)
+	snd.play("boss_vurus", p, -5.0, 0.1)
+	ground_fx.ring(p, SLAM_R, Color(1, 0.8, 0.55), 0.45, 4.0)
+	shake = maxf(shake, 6.0)
+	for i in 8:
+		var a := TAU * i / 8.0
+		fx.dust(p + Vector2(cos(a), sin(a) * 0.6) * SLAM_R * 0.6, Color(0.63, 0.59, 0.51, 0.8), 1)
+	var pd: Vector2 = (player.position - p) * Vector2(1.0, 1.42)   # yerdeki çember basık
+	if pd.length() < SLAM_R:
+		hurt_player(e.atk + 1, p)
 
 
 func _nearest_enemy(rng: float):
@@ -1706,17 +1927,43 @@ func _start_attack() -> void:
 	var p = player
 	snd.play("savur", null, -2.0, 0.1)
 	atk_cd = wp["cd"]
+	sta_wait = 0.38
 	p.wp = wp
 	p.atk_dur = 0.32 if wp["type"] == "axe" else (0.22 if wp["type"] == "spear" else 0.25)
 	p.atk = p.atk_dur
 	hit_t = p.atk_dur * 0.38
 	var en = _nearest_enemy(46.0 + wp["range"])
 	var hv := {} if en != null else _nearest_harvest(34.0)
+	sta -= STA_WORK if en == null else STA_FIGHT * (1.25 if wp["type"] == "axe" else 1.0)
+	if sta <= 0.0:
+		_get_tired()
 	if not p.moving or hud.joy_id != -1:
 		if en != null:
 			p.dir = (en.position - p.position).angle()
 		elif not hv.is_empty():
 			p.dir = (hv["p"] - p.position).angle()
+
+
+## Güç çubuğu bitti: karakter bırakır, soluklanana kadar vuramaz (düğmeye yeniden basmak gerekir)
+func _get_tired() -> void:
+	sta = 0.0
+	tired = TIRED_T
+	attack_held = false
+	hud.atk_id = -1
+	snd.play("yoruldu", null, 0.0, 0.04)
+	fx.text(player.position + Vector2(0, -46), "Yoruldun!", Color("ffd25e"), true)
+	haptic(35)
+
+
+func _update_stamina(dt: float) -> void:
+	player.tired = tired > 0.0
+	if tired > 0.0:
+		tired -= dt
+		sta = lerpf(60.0, 0.0, clampf(tired / TIRED_T, 0.0, 1.0))
+		return
+	sta_wait -= dt
+	if sta_wait <= 0.0:
+		sta = minf(100.0, sta + 48.0 * dt)
 
 
 func _resolve_attack() -> void:
@@ -1750,14 +1997,24 @@ func _resolve_attack() -> void:
 func damage_enemy(e, d: int, ang: float) -> void:
 	if e.dying >= 0.0:
 		return
+	if e.st == "stun":
+		d = ceili(d * 1.5)
 	e.hp -= d
 	e.flash = 0.14
-	snd.play("vurus", e.position, 0.0, 0.1)
-	var k := 0.0 if e.type == "boss" else (120.0 if e.type == "golem" else 260.0)
+	snd.play("vurus_tas" if e.type == "golem" or e.type == "boss" else "vurus", e.position, 0.0, 0.1)
+	# geri itme: golem kıpırdamaz; arka arkaya vuruşta azalır, canavar uzakta tutulamaz
+	var k: float = {"boss": 0.0, "golem": 0.0, "boar": 70.0, "slime": 200.0, "shadow": 170.0, "bat": 230.0}[e.type]
+	if e.st == "go":
+		k = 0.0
+	if e.kb_n > 0.0:
+		k *= 0.35
+	e.kb_n = 0.9
 	e.vel += Vector2(cos(ang), sin(ang)) * k
 	var col := Color("7fe07a") if e.type == "slime" else (Color("b07cff") if e.type == "shadow" else Color("b9bbc0"))
 	if e.type == "bat":
 		col = Color("a58bc4")
+	elif e.type == "boar":
+		col = Color("a8754a")
 	if e.type == "boss" and e.mode == "sleep" and dungeon != null:
 		dungeon.wake_boss()
 	fx.burst(e.position + Vector2(0, -8), col, 6)
@@ -1781,11 +2038,14 @@ func _kill_enemy(e) -> void:
 		"slime": sn = "olum_balcik"
 		"shadow": sn = "olum_golge"
 		"bat": sn = "yarasa"
+		"boar": sn = "olum_domuz"
 	snd.play(sn, e.position, 0.0, 0.06)
 	var T: Dictionary = ETYPES[e.type]
 	var col := Color("5ccf57") if e.type == "slime" else (Color("8f52ff") if e.type == "shadow" else Color("9a9ca1"))
 	if e.type == "bat":
 		col = Color("6a4a90")
+	elif e.type == "boar":
+		col = Color("7a4f30")
 	fx.burst(e.position + Vector2(0, -8), col, 20, 150.0)
 	ground_fx.ring(e.position + Vector2(0, -6), 40.0, Color(0.7, 0.47, 1.0) if e.type == "shadow" else Color.WHITE, 0.45, 3.0)
 	hit_stop = 0.08
@@ -1796,7 +2056,7 @@ func _kill_enemy(e) -> void:
 	stats["kills"] += 1
 	if e.elite:
 		stats["elites"] += 1
-	var exv := {"slime": 4, "shadow": 7, "golem": 12, "bat": 5}
+	var exv := {"slime": 4, "shadow": 7, "golem": 14, "bat": 5, "boar": 9}
 	var gx: float = float(exv.get(e.type, 4)) * (3.0 if e.elite else 1.0)
 	if in_dungeon:
 		gx *= 1.0 + (int(dg["depth"]) - 1) * 0.25
@@ -1809,6 +2069,8 @@ func _kill_enemy(e) -> void:
 	if e.type == "golem":
 		for i in 3:
 			_drop("stone", e.position, 1)
+	if randf() < (0.22 if e.type == "boar" or e.type == "golem" else 0.08):
+		_drop("heart", e.position, 1)
 
 
 func hurt_player(d: int, from: Vector2) -> void:
@@ -1868,6 +2130,10 @@ func _death_dialog() -> void:
 
 # ============================================================ toplama
 func _hit_object(t: Vector2i, o: int) -> void:
+	var mk := "stone" if o == 3 else ("berry" if o == 7 else "wood")
+	if bag_full(mk):
+		_say_full(mk, Vector2(t.x * TILE + 16, t.y * TILE - 6))
+		return
 	var dmg := 2 if (_weapon()["type"] == "axe" and (o == 1 or o == 2 or o == 8)) else 1
 	var hp_left: int = int(world.obj_hp.get(t, WorldS.OBJHP[o])) - dmg
 	var prop = prop_at.get(t)
@@ -1877,7 +2143,7 @@ func _hit_object(t: Vector2i, o: int) -> void:
 	var c := Vector2(t.x * TILE + 16, t.y * TILE + 12)
 	snd.play("kazma" if o == 3 else ("toplama" if o == 7 else "balta"), c, 0.0, 0.1)
 	if o == 3:
-		inv["stone"] += 1
+		bag_add("stone", 1)
 		fx.text(c + Vector2(0, -16), "+1 Taş", Color("e4e6ea"))
 		fx.burst(c + Vector2(0, 8), Color("a3a5aa"), 7)
 		fx.sparks(c + Vector2(0, 4), 5)
@@ -1885,7 +2151,7 @@ func _hit_object(t: Vector2i, o: int) -> void:
 	elif o == 7:
 		fx.burst(c, Color("4f9a4a"), 6)
 	else:
-		inv["wood"] += 1
+		bag_add("wood", 1)
 		fx.text(c + Vector2(0, -34), "+1 Odun", Color("f3c98e"))
 		fx.burst(c, Color("8a5a30"), 4)
 		hud.fly("wood", to_screen(c + Vector2(0, -20)))
@@ -1901,7 +2167,7 @@ func _hit_object(t: Vector2i, o: int) -> void:
 		guide = {}
 		guide_t = 0.0
 	if o == 7:
-		inv["berry"] += 1
+		bag_add("berry", 1)
 		fx.text(c + Vector2(0, -16), "+1 Kaktüs meyvesi", Color("ff6b81"))
 	var rec = chunks.get(_chunk_key(t))
 	if o == 1 or o == 2 or o == 8:
@@ -1947,6 +2213,13 @@ func _update_items(dt: float) -> void:
 	var mag := 70.0 + float(up["mag"]) * 60.0
 	for it in items.duplicate():
 		it.t += dt
+		if bag_full(it.kind) and it.t < 60.0:
+			# çanta dolu: yerde bekler, yer açılınca alınır
+			it.position += it.vel * dt
+			it.vel *= pow(0.02, dt)
+			if it.t > 0.4 and it.position.distance_to(player.position) < 16.0:
+				_say_full(it.kind, player.position + Vector2(0, -44))
+			continue
 		it.position += it.vel * dt
 		it.vel *= pow(0.02, dt)
 		var dv: Vector2 = player.position - it.position
@@ -1958,7 +2231,7 @@ func _update_items(dt: float) -> void:
 				if it.kind == "heart":
 					hp = mini(max_hp, hp + 2)
 				else:
-					inv[it.kind] += it.val
+					bag_add(it.kind, it.val)
 				if it.kind == "coin":
 					snd.coin()
 				elif it.kind == "heart":
@@ -2029,7 +2302,7 @@ func interact() -> void:
 		return
 	var it = find_interact()
 	if it == null:
-		if atk_cd <= 0.0 and state == "play":
+		if atk_cd <= 0.0 and tired <= 0.0 and state == "play":
 			_start_attack()
 		return
 	if it["kind"] == "npc":
@@ -2074,9 +2347,11 @@ func interact() -> void:
 	var c: Vector2 = it["p"]
 	var prop = prop_at.get(t)
 	if it["kind"] == "bush":
+		if bag_full("berry"):
+			_say_full("berry", c + Vector2(0, -30))
+			return
 		world.picked[t] = play_time + 90.0
-		var n := 2 + (1 if randf() < 0.4 else 0)
-		inv["berry"] += n
+		var n := bag_add("berry", 2 + (1 if randf() < 0.4 else 0))
 		fx.text(c + Vector2(0, -30), "+%d Böğürtlen" % n, Color("ff6b81"))
 		fx.burst(c, Color("d8304a"), 6)
 		hud.fly("berry", to_screen(c + Vector2(0, -14)))
@@ -2108,9 +2383,8 @@ func interact() -> void:
 		shake = 6.0
 		haptic(60)
 		if randf() < 0.25:
-			max_hp += 2
-			hp = max_hp
-			fx.text(c + Vector2(0, -40), "Kalp kabı! +1 kalp", Color("ff6b81"), true)
+			inv["iksir"] += 1
+			fx.text(c + Vector2(0, -40), "+1 Şifa İksiri", Color("ff6b81"), true)
 		else:
 			fx.text(c + Vector2(0, -40), "Hazine!", Color("ffd34d"), true)
 		save_game()
@@ -2170,7 +2444,7 @@ func cq_kind() -> String:
 
 
 func _new_bounty() -> void:
-	bounty = ProgS.bounty(bn, lvl)
+	bounty = ProgS.bounty(bn, lvl, bag_cap())
 	qc = 0.0
 	if bounty["kind"] == "go":
 		_pick_go(4411 + bn * 131)
@@ -2242,8 +2516,10 @@ func add_xp(n: int) -> void:
 		lvl += 1
 		var gain := "+1 hasar"
 		if lvl % 5 == 0:
-			max_hp += 2
-			gain = "+1 hasar, +1 kalp"
+			inv["iksir"] += 1
+			gain = "+1 Şifa İksiri"
+		elif lvl % 2 == 0:
+			gain = "Can doldu"
 		hp = max_hp
 		hud.show_banner("SEVİYE %d!" % lvl, gain)
 		snd.play("gorev", null, 0.0, 0.0)
@@ -2323,9 +2599,10 @@ func _reward(i: int) -> String:
 			bonus += 1
 			return "+1 güç (kalıcı hasar)"
 		2:
-			max_hp += 2
-			hp = max_hp
-			return "+1 kalp"
+			if add_heart():
+				return "+1 kalp"
+			inv["coin"] += 60
+			return "60 altın"
 		3:
 			inv["coin"] += 40
 			return "40 altın"
@@ -2334,14 +2611,12 @@ func _reward(i: int) -> String:
 			return "Fener (geceleri geniş ışık)"
 		5:
 			bonus += 1
-			max_hp += 2
-			hp = max_hp
-			return "+1 güç, +1 kalp"
+			inv["coin"] += 60
+			return "60 altın, +1 güç"
 		6:
-			inv["coin"] += 100
-			max_hp += 2
-			hp = max_hp
-			return "100 altın, +1 kalp"
+			inv["coin"] += 120
+			inv["iksir"] += 1
+			return "120 altın, 1 Şifa İksiri"
 		7:
 			inv["coin"] += 150
 			return "150 altın"
@@ -2349,10 +2624,9 @@ func _reward(i: int) -> String:
 			inv["coin"] += 60
 			inv["seed_kabak"] += 3
 			return "60 altın, 3 balkabağı tohumu"
-	inv["coin"] += 100
-	max_hp += 2
-	hp = max_hp
-	return "100 altın, +1 kalp"
+	inv["coin"] += 150
+	inv["iksir"] += 2
+	return "150 altın, 2 Şifa İksiri"
 
 
 func _talk_arda() -> void:
@@ -2516,7 +2790,7 @@ func _update_guide(dt: float) -> void:
 			_search([6], 90, 36.0, "Uzaklara keşfe çık", -1)
 		"go":
 			guide = {"p": bounty_target(), "h": 0.0, "hint": ""}
-		"slime", "shadow", "golem", "elite":
+		"slime", "shadow", "golem", "boar", "elite":
 			var best = null
 			var bd := 1e9
 			for e in enemies:
@@ -2631,8 +2905,7 @@ func shop_action(a: Dictionary) -> void:
 			if lv < costs.size() and _pay(int(costs[lv])):
 				up[k] = lv + 1
 				if k == "hp":
-					max_hp += 2
-					hp = max_hp
+					add_heart()
 				_shop_msg(I18N.t(str(u["name"])) + I18N.t(" geliştirildi!"), Color("6ff08a"))
 		"potion":
 			if hp >= max_hp:
@@ -2641,8 +2914,10 @@ func shop_action(a: Dictionary) -> void:
 				hp = max_hp
 				_shop_msg("Can doldu!", Color("6ff08a"))
 		"berries":
-			if _pay(10):
-				inv["berry"] += 5
+			if bag_full("berry"):
+				_shop_msg("Çantan dolu", Color("ffb347"))
+			elif _pay(10):
+				bag_add("berry", 5)
 				_shop_msg("5 böğürtlen alındı", Color("6ff08a"))
 		"gift":
 			if gift_ready() and ads_ok():
@@ -2689,6 +2964,15 @@ func shop_action(a: Dictionary) -> void:
 				_shop_msg("+%d altın" % gc, Color("ffd25e"))
 		"use":
 			use_item(str(a["id"]))
+		"eatberry":
+			if hp >= max_hp:
+				_shop_msg("Canın zaten dolu", Color("ffd25e"))
+			elif inv["berry"] > 0:
+				inv["berry"] -= 1
+				hp = mini(max_hp, hp + 2)
+				snd.play("ye", null, 0.0, 0.1)
+				haptic(10)
+				_shop_msg("+1 kalp", Color("ff7b8a"))
 		"fishnow":
 			close_shop()
 			fishing.probe_t = 0.0
@@ -2728,6 +3012,8 @@ func _talk_home() -> void:
 		var nx: Dictionary = HOUSE_LV[house_lv + 1]
 		var can: bool = inv["wood"] >= nx["wood"] and inv["stone"] >= nx["stone"] and inv["coin"] >= nx["coin"]
 		opts.append({"l": "%s yap (%d odun, %d taş, %d altın)" % [nx["name"], nx["wood"], nx["stone"], nx["coin"]], "disabled": not can and not ads_ok(), "f": upgrade_house if can else _short_house})
+		if int(nx["wood"]) > bag_cap() or int(nx["stone"]) > bag_cap():
+			text += "\n\n" + I18N.t("Bu kadar malzeme çantana sığmaz. Tolga'dan daha büyüğünü al.")
 	opts.append({"l": "Çalışma masası (yemek, iksir, olta)", "f": open_bag.bind(true, 1)})
 	opts.append({"l": "Kapat"})
 	open_dialog(I18N.t("Evin") + " · " + I18N.t(str(L["name"])), text, opts)
@@ -2792,7 +3078,7 @@ func _do_sleep() -> void:
 	rain_t = randf_range(100.0, 200.0)
 	var gains: Array = []
 	if house_lv >= 2:
-		inv["berry"] += 3
+		bag_add("berry", 3)
 		gains.append("+3 böğürtlen")
 	if house_lv >= 3:
 		inv["coin"] += 20
@@ -2813,7 +3099,7 @@ func save_game() -> void:
 		rem.append([k.x, k.y, world.removed[k]])
 	var fogz: String = map.fog_text()
 	var sp: Vector2 = world.cave + Vector2(0, 40) if in_dungeon else player.position
-	var d := {"v": 2, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
+	var d := {"v": 2, "rev": 102, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
 		"weapon": weapon_i, "owned": owned, "up": up, "lantern": lantern, "house": house_lv, "rest": rest_t,
 		"rod": rod, "farm": farm.save_data(), "boat": boat_owned, "koy": koy.save_data() if koy != null else koy_save,
 		"xp": xp, "lvl": lvl, "bn": bn, "bounty": bounty, "stats": stats, "ach": ach.keys(), "gift": gift_day, "giftn": gift_n,
@@ -2901,7 +3187,8 @@ func _apply_save(d: Dictionary) -> void:
 	var sinv: Dictionary = d.get("inv", {})
 	for k in inv:
 		inv[k] = int(sinv.get(k, 0))
-	max_hp = maxi(4, int(d.get("max_hp", 10)))
+	news = int(d.get("rev", 0)) < 102
+	max_hp = clampi(int(d.get("max_hp", 4)), 4, MAX_HP)
 	hp = clampi(int(d.get("hp", max_hp)), 1, max_hp)
 	bonus = int(d.get("bonus", 0))
 	var ow: Array = d.get("owned", [])
@@ -2914,6 +3201,15 @@ func _apply_save(d: Dictionary) -> void:
 	var su: Dictionary = d.get("up", {})
 	for k in up:
 		up[k] = int(su.get(k, 0))
+	# 1.0.2: kalp en fazla 6. Fazladan kalbe verilen altın geri ödenir.
+	var hl := int(up["hp"])
+	if hl > 2:
+		var old_costs := [40, 80, 140, 220, 330, 480, 680, 950]
+		for i in range(2, mini(hl, old_costs.size())):
+			refund += int(old_costs[i])
+		up["hp"] = 2
+		inv["coin"] += refund
+	up["bag"] = clampi(int(up["bag"]), 0, BAG_CAP.size() - 1)
 	lantern = bool(d.get("lantern", false))
 	rod = clampi(int(d.get("rod", 0)), 0, 2)
 	boat_owned = bool(d.get("boat", false))
@@ -2928,6 +3224,9 @@ func _apply_save(d: Dictionary) -> void:
 	var sb = d.get("bounty", {})
 	if typeof(sb) == TYPE_DICTIONARY and sb.has("kind"):
 		bounty = sb
+		# eski ilan çantaya sığmayacak kadar malzeme istiyorsa küçültülür
+		if (sb["kind"] == "wood" or sb["kind"] == "stone") and int(sb.get("goal", 0)) > bag_cap():
+			bounty = {}
 	var sst = d.get("stats", {})
 	if typeof(sst) == TYPE_DICTIONARY:
 		for k in stats:
@@ -3002,6 +3301,9 @@ func _plot_action(i: int) -> void:
 		"Sula":
 			farm.water(i)
 		"Topla":
+			if bag_full(str(farm.plots[i]["c"])):
+				_say_full(str(farm.plots[i]["c"]), player.position + Vector2(0, -44))
+				return
 			var n: int = farm.harvest(i)
 			if cq_kind() == "harvest":
 				qc += float(n)

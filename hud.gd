@@ -66,6 +66,7 @@ var wrap_c := {}
 var fit_c := {}
 var sq_c := {}
 var act_t := 0.0
+var pick := {}            # yeni toplanan malzeme: kalan gösterim süresi
 
 
 func _ready() -> void:
@@ -259,6 +260,12 @@ func joy_vec() -> Vector2:
 	if d.length() < 8.0:
 		return Vector2.ZERO
 	return (d / 60.0).limit_length(1.0)
+
+
+## Çantaya bir şey girdi (ya da çanta dolu): sayısı kısa süre üstte görünür
+func picked(k: String) -> void:
+	if ["wood", "stone", "berry", "gel"].has(k):
+		pick[k] = 2.4
 
 
 ## Ekrana dokunuldu: kart bir süre her karede çizilir, menüde kare hızı düşürülmez
@@ -616,24 +623,39 @@ func _draw() -> void:
 		DU.frr(self, L + 30, T - 5, bw - 4, 10, 5, Color(0.3, 0.08, 0.1))
 		DU.frr(self, L + 30, T - 5, maxf(8.0, (bw - 4) * hf), 10, 5, Color("ff5b6b"))
 		txt("%d/%d" % [main.hp, main.max_hp], Vector2(L + 28 + bw + 8, T), 12, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
-	# envanter
-	var iy := T + 30.0 + (floorf((hearts - 1) / 8.0) * 25.0 if hearts <= 10 else 0.0)
+	_stamina_bar(L, T + 17.0)
+	# altın sürekli, malzemeler yalnızca toplanınca kısa süre görünür (hepsi çantada)
+	var iy := T + 32.0
 	var ix := L
 	for k in ["coin", "wood", "stone", "berry", "gel"]:
 		var val: int = main.inv[k]
 		if val > int(prev.get(k, val)):
 			bump[k] = 1.0
+			if k != "coin":
+				picked(k)
 		prev[k] = val
 		var b: float = bump.get(k, 0.0)
 		bump[k] = maxf(0.0, b - dt * 3.0)
-		var s := str(val)
+		var al := 1.0
+		if k != "coin":
+			var pt := float(pick.get(k, 0.0)) - dt
+			pick[k] = pt
+			if pt <= 0.0:
+				chip_pos[k] = bag_pos()
+				continue
+			al = clampf(pt * 3.0, 0.0, 1.0)
+		var full: bool = main.bag_full(k)
+		var s := str(val) if k == "coin" else "%d/%d" % [val, main.bag_cap()]
 		var w := 32.0 + tw(s, 13, true)
 		var sc := 1.0 + b * 0.22
 		chip_pos[k] = Vector2(ix + 14, iy + 13.5)
 		draw_set_transform(Vector2(ix + w / 2.0, iy + 13.5) * (1.0 - sc), 0.0, Vector2(sc, sc))
-		panel(ix, iy, w, 27, 13.5)
-		icon(k, ix + 14, iy + 13.5)
-		txt(s, Vector2(ix + 25, iy + 13.5), 13, Color("ffe680") if b > 0.05 else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		if al > 0.3:
+			panel(ix, iy, w, 27, 13.5)
+			icon(k, ix + 14, iy + 13.5)
+		var tc := Color("ff8a7a") if full and k != "coin" else (Color("ffe680") if b > 0.05 else Color.WHITE)
+		tc.a = al
+		txt(s, Vector2(ix + 25, iy + 13.5), 13, tc, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 		draw_set_transform(Vector2.ZERO)
 		ix += w + 5.0
 	iy += 35.0
@@ -854,6 +876,27 @@ func _trans(v: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, v), Color(0, 0, 0, clampf(a, 0.0, 1.0)))
 
 
+## Çanta düğmesinin yeri (uçan simgeler oraya gider)
+func bag_pos() -> Vector2:
+	var b: Vector3 = layout()["bag"]
+	return Vector2(b.x, b.y)
+
+
+## Güç çubuğu: vurdukça azalır, bitince karakter soluklanır
+func _stamina_bar(x: float, y: float) -> void:
+	var f := clampf(float(main.sta) / 100.0, 0.0, 1.0)
+	var tr: bool = main.tired > 0.0
+	var w := 124.0
+	DU.frr(self, x - 1, y - 2, w + 4, 11, 5.5, DU.OUT)
+	DU.frr(self, x + 1, y, w, 7, 3.5, Color(0.16, 0.18, 0.12))
+	var c := Color("ff6a5c") if tr else (Color("ffb93a") if f < 0.35 else Color("8fe05a"))
+	if tr:
+		c = c.lerp(Color.WHITE, 0.35 * (0.5 + 0.5 * sin(main.real_time * 16.0)))
+	if f > 0.02:
+		DU.frr(self, x + 1, y, maxf(6.0, w * f), 7, 3.5, c)
+		DU.frr(self, x + 3, y + 1, maxf(3.0, w * f - 5.0), 2, 1, Color(1, 1, 1, 0.3))
+
+
 func _boss_bar(v: Vector2) -> void:
 	var D = main.dungeon
 	if D == null or D.boss_state != "fight" or D.boss == null or not is_instance_valid(D.boss):
@@ -866,9 +909,10 @@ func _boss_bar(v: Vector2) -> void:
 	DU.frr(self, x - 3, y - 3, w + 6, 16, 8, DU.OUT)
 	DU.frr(self, x, y, w, 10, 5, Color(0.28, 0.1, 0.13))
 	var f := clampf(float(b.hp) / float(b.max_hp), 0.0, 1.0)
-	DU.frr(self, x, y, maxf(10.0, w * f), 10, 5, Color("ff8a3a") if b.phase == 2 else Color("ff5b6b"))
+	DU.frr(self, x, y, maxf(10.0, w * f), 10, 5, [Color("ff5b6b"), Color("ff5b6b"), Color("ff8a3a"), Color("ffc02e")][clampi(b.phase, 0, 3)])
 	DU.frr(self, x + 3, y + 1.5, maxf(4.0, w * f - 6.0), 3, 1.5, Color(1, 1, 1, 0.28))
-	draw_line(Vector2(x + w / 2.0, y - 1), Vector2(x + w / 2.0, y + 11), Color(1, 1, 1, 0.45), 1.5)
+	for q in [0.28, 0.65]:
+		draw_line(Vector2(x + w * q, y - 1), Vector2(x + w * q, y + 11), Color(1, 1, 1, 0.45), 1.5)
 
 
 ## Orta grafik: kenar karartma (tam ekran gölgelendirici yerine birkaç çokgen; çok ucuz)
@@ -1392,8 +1436,12 @@ func _controls(v: Vector2) -> void:
 		var j := Vector2(safe.position.x + 92, minf(safe.end.y, v.y) - 104)
 		draw_arc(j, 50, 0, TAU, 40, Color(1, 1, 1, 0.3), 2.0, true)
 		DU.fc(self, j.x, j.y, 20, Color(1, 1, 1, 0.18))
-	_btn(L["atk"], Color("ff6a5c"), Color("b8282c"), main.attack_held)
+	var tr: bool = main.tired > 0.0
+	_btn(L["atk"], Color("8d8f98") if tr else Color("ff6a5c"), Color("565a66") if tr else Color("b8282c"), main.attack_held)
 	var a: Vector3 = L["atk"]
+	var sf := clampf(float(main.sta) / 100.0, 0.0, 1.0)
+	if sf < 0.99:
+		draw_arc(Vector2(a.x, a.y), a.z + 6.0, -PI / 2.0, -PI / 2.0 + TAU * maxf(0.01, sf), 40, Color("ff6a5c") if tr else (Color("ffb93a") if sf < 0.35 else Color("8fe05a")), 4.0, true)
 	CD.weapon(self, Transform2D(0.0, Vector2(a.x - 6, a.y + 9 + (2.0 if main.attack_held else 0.0))), 0, 0, -PI / 4.0, main._weapon(), 1.25 if main._weapon()["type"] != "spear" else 0.9)
 	draw_set_transform(Vector2.ZERO)
 	# yakındaki eşya saniyede 10 kez aranır (düğmeye basınca ayrıca taze bakılır)
@@ -1503,6 +1551,11 @@ func _shop_rows() -> Array:
 				var costs: Array = u["costs"]
 				var lv: int = main.up[u["key"]]
 				var row := {"icon": "u_" + str(u["key"]), "name": u["name"], "desc": u["desc"], "pips": Vector2i(lv, costs.size())}
+				if u["key"] == "bag" and lv < costs.size():
+					row["desc"] = "Malzeme sınırı: %d → %d" % [int(main.BAG_CAP[lv]), int(main.BAG_CAP[lv + 1])]
+				elif u["key"] == "hp" and main.max_hp >= main.MAX_HP:
+					lv = costs.size()
+					row["desc"] = "En fazla 6 kalp"
 				if lv >= costs.size():
 					row["btn"] = {"l": "MAX", "kind": "on"}
 				else:
@@ -1551,43 +1604,7 @@ func _bag_rows() -> Array:
 	var S: Dictionary = main.shop
 	var inv: Dictionary = main.inv
 	if int(S["tab"]) == 0:
-		if main.boat_owned:
-			rows.append({"icon": "boat", "name": "Kayık", "desc": "Suya yürü, kendiliğinden binersin", "btn": {"l": "Var", "kind": "on"}})
-		if main.rod > 0:
-			rows.append({"icon": "olta", "name": "Usta Olta" if main.rod >= 2 else "Olta", "desc": "Su kenarında kullan", "btn": {"l": "Kullan", "kind": "equip", "a": {"act": "fishnow"}}})
-		var parts := PackedStringArray()
-		var tot := 0
-		for f in FI.ORDER:
-			var n: int = inv["fish_" + str(f)]
-			if n > 0:
-				parts.append(I18N.t("%s %d" % [str(FI.FISH[f]["n"]), n]))
-				tot += n
-		if tot > 0:
-			rows.append({"icon": "fish_sazan", "name": "Balıklar", "desc": " • ".join(parts), "btn": {"l": str(tot), "kind": "on"}})
-		parts = PackedStringArray()
-		tot = 0
-		for c in FA.CORDER:
-			var n2: int = inv[c]
-			if n2 > 0:
-				parts.append(I18N.t("%s %d" % [str(FA.CROPS[c]["n"]), n2]))
-				tot += n2
-		if tot > 0:
-			rows.append({"icon": "havuc", "name": "Hasat", "desc": " • ".join(parts), "btn": {"l": str(tot), "kind": "on"}})
-		parts = PackedStringArray()
-		tot = 0
-		for c in FA.CORDER:
-			var n3: int = inv["seed_" + str(c)]
-			if n3 > 0:
-				parts.append(I18N.t("%s %d" % [str(FA.CROPS[c]["n"]), n3]))
-				tot += n3
-		if tot > 0:
-			rows.append({"icon": "seed_havuc", "name": "Tohumlar", "desc": " • ".join(parts), "btn": {"l": str(tot), "kind": "on"}})
-		for R in main.RCL:
-			var id: String = R["id"]
-			if id != "olta2" and int(inv[id]) > 0:
-				rows.append({"icon": id, "name": "%s ×%d" % [str(R["n"]), int(inv[id])], "desc": str(R["desc"]), "btn": {"l": "Kullan", "kind": "equip", "a": {"act": "use", "id": id}}})
-		if rows.is_empty():
-			rows.append({"icon": "bag", "name": "Çantan boş", "desc": "Balık tut, tarla ek, masada yemek yap", "btn": {"l": "—", "kind": "on"}})
+		return rows   # eşyalar ızgara olarak çizilir (_bag_grid)
 	else:
 		var home: bool = S.get("home", false)
 		for i in main.RCL.size():
@@ -1606,6 +1623,64 @@ func _bag_rows() -> Array:
 	return rows
 
 
+const GRID_H := 80.0
+
+
+## Çantadaki eşyalar: k simge, n sayı, cap sınır, a dokununca ne olur
+func bag_cells() -> Array:
+	var inv: Dictionary = main.inv
+	var L: Array = []
+	for k in ["wood", "stone", "berry", "gel"]:
+		var c := {"k": k, "n": int(inv[k]), "cap": main.bag_cap(), "name": {"wood": "Odun", "stone": "Taş", "berry": "Böğürtlen", "gel": "Jöle"}[k]}
+		if k == "berry" and c["n"] > 0:
+			c["a"] = {"act": "eatberry"}
+		L.append(c)
+	for R in main.RCL:
+		var id: String = R["id"]
+		if id != "olta2" and int(inv[id]) > 0:
+			L.append({"k": id, "n": int(inv[id]), "name": R["n"], "a": {"act": "use", "id": id}})
+	for f in FI.ORDER:
+		if int(inv["fish_" + str(f)]) > 0:
+			L.append({"k": "fish_" + str(f), "n": int(inv["fish_" + str(f)]), "cap": main.bag_cap(), "name": FI.FISH[f]["n"]})
+	for c in FA.CORDER:
+		if int(inv[c]) > 0:
+			L.append({"k": str(c), "n": int(inv[c]), "cap": main.bag_cap(), "name": FA.CROPS[c]["n"]})
+	for c in FA.CORDER:
+		if int(inv["seed_" + str(c)]) > 0:
+			L.append({"k": "seed_" + str(c), "n": int(inv["seed_" + str(c)]), "name": I18N.t(str(FA.CROPS[c]["n"])) + " " + I18N.t("tohumu")})
+	if main.rod > 0:
+		L.append({"k": "olta", "n": -1, "name": "Usta Olta" if main.rod >= 2 else "Olta", "a": {"act": "fishnow"}})
+	if main.boat_owned:
+		L.append({"k": "boat", "n": -1, "name": "Kayık"})
+	return L
+
+
+func _bag_grid(T: Transform2D, x: float, y: float, w: float) -> void:
+	var cells := bag_cells()
+	var cw := (w - 18.0) / 4.0
+	for i in cells.size():
+		var c: Dictionary = cells[i]
+		var r := Rect2(x + (i % 4) * (cw + 6.0), y + floorf(i / 4.0) * (GRID_H + 6.0), cw, GRID_H)
+		var empty: bool = int(c["n"]) == 0
+		var use: bool = c.has("a")
+		DU.frr(self, r.position.x, r.position.y, cw, GRID_H, 13, Color(0.35, 0.68, 1.0, 0.2) if use else Color(1, 1, 1, 0.07))
+		var ic := Vector2(r.get_center().x, r.position.y + 25)
+		draw_set_transform_matrix(T * Transform2D(0.0, Vector2(1.45, 1.45), 0.0, ic))
+		icon(str(c["k"]), 0, 0)
+		draw_set_transform_matrix(T)
+		if empty:
+			DU.frr(self, r.position.x, r.position.y, cw, GRID_H, 13, Color(0.13, 0.16, 0.26, 0.55))
+		if int(c["n"]) >= 0:
+			var full: bool = c.has("cap") and int(c["n"]) >= int(c["cap"])
+			var nt := "%d/%d" % [int(c["n"]), int(c["cap"])] if c.has("cap") else "×%d" % int(c["n"])
+			txtw(nt, Vector2(ic.x, r.position.y + 50), cw - 6.0, 13, Color("ff8a7a") if full else (Color(1, 1, 1, 0.45) if empty else Color.WHITE), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
+		else:
+			txtw("Var", Vector2(ic.x, r.position.y + 50), cw - 6.0, 12, Color("6ff08a"), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
+		txtw("Kullan" if use else str(c["name"]), Vector2(ic.x, r.position.y + 67), cw - 6.0, 10, Color("9fd4ff") if use else Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, use)
+		if use:
+			shop_boxes.append({"r": _tr(T, r), "a": c["a"]})
+
+
 func _shop_icon(k: String, i: int, base: Transform2D) -> void:
 	if k == "w":
 		var wp: Dictionary = CD.WEAPONS[i]
@@ -1615,6 +1690,10 @@ func _shop_icon(k: String, i: int, base: Transform2D) -> void:
 	match k:
 		"u_hp":
 			heart(0, -9, 18, 1.0)
+		"u_bag":
+			draw_set_transform_matrix(base * Transform2D(0.0, Vector2(1.5, 1.5), 0.0, Vector2.ZERO))
+			icon("bag", 0, 0)
+			draw_set_transform_matrix(base)
 		"u_pow":
 			CD.weapon(self, base, -9, 8, -PI / 4.0, CD.WEAPONS[1], 0.85)
 			DU.frr(self, 4, -12, 10, 3, 1.5, Color("5fcf73"))
@@ -1656,6 +1735,9 @@ func _shop(v: Vector2) -> void:
 	var rh := 58.0 if rows.size() <= 6 else 48.0
 	var gap := 6.0
 	var h := 118.0 + rows.size() * (rh + gap) + 34.0
+	var grid: bool = bag and int(S["tab"]) == 0
+	if grid:
+		h = 118.0 + ceilf(bag_cells().size() / 4.0) * (GRID_H + 6.0) + 34.0
 	var x := (v.x - w) / 2.0
 	var y := maxf(safe.position.y + 8.0, (v.y - h) / 2.0)
 	var sc := ease_back(clampf((main.real_time - float(S["t0"])) / 0.25, 0.0, 1.0))
@@ -1709,6 +1791,9 @@ func _shop(v: Vector2) -> void:
 		shop_boxes.append({"r": _tr(T, tr), "a": {"act": "tab", "i": i}})
 	# satırlar
 	var ry := ty + 48.0
+	if grid:
+		_bag_grid(T, x + pad, ry, w - pad * 2.0)
+		ry += ceilf(bag_cells().size() / 4.0) * (GRID_H + 6.0)
 	for row in rows:
 		var rr := Rect2(x + pad, ry, w - pad * 2.0, rh)
 		DU.frr(self, rr.position.x, ry, rr.size.x, rh, 14, Color(1, 1, 1, 0.06))
@@ -1762,6 +1847,8 @@ func _shop(v: Vector2) -> void:
 		txt(str(S["msg"]), Vector2(v.x / 2.0, ry + 12), 14, mc, HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.8 * mc.a), true)
 	elif bag and int(S["tab"]) == 1 and not S.get("home", false):
 		txt("Üretmek için evine git ve Çalışma masası'nı seç", Vector2(v.x / 2.0, ry + 12), 12, Color("ffe9a8"), HORIZONTAL_ALIGNMENT_CENTER)
+	elif grid:
+		txtw("Büyük çantayı Tolga satıyor" if int(main.up["bag"]) < main.BAG_CAP.size() - 1 else "Çantan en büyük boyda", Vector2(v.x / 2.0, ry + 12), w - 20.0, 12, Color("ffe9a8"))
 	else:
 		txt("Hasar: %d  •  Kalp: %d" % [main.dmg_val(), int(main.max_hp / 2)], Vector2(v.x / 2.0, ry + 12), 12, Color(1, 1, 1, 0.5))
 	draw_set_transform(Vector2.ZERO)

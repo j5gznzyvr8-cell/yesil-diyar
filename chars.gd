@@ -53,7 +53,7 @@ static func weapon(ci: CanvasItem, base: Transform2D, hx: float, hy: float, ang:
 	match wp["type"]:
 		"axe":
 			DU.shapes(ci, [["r", -6, -1.5, 27, 3, 1.4, hilt], ["p", DU.v2([14, -2, 18, -9, 24, -7.5, 22.5, 0, 24, 7.5, 18, 9, 14, 2]), blade]], 2.2)
-			DU.fp(ci, [20, -6.8, 23, -6, 21.4, 0, 23, 6, 20, 6.8, 21.8, 0], Color(1, 1, 1, 0.55))
+			DU.fp(ci, [20, -6.8, 23, -6, 21.6, 0, 23, 6, 20, 6.8, 20.2, 0], Color(1, 1, 1, 0.55))
 		"spear":
 			DU.shapes(ci, [["r", -12, -1.3, 38, 2.6, 1.2, hilt], ["p", DU.v2([24, -3.2, 34, 0, 24, 3.2, 22, 0]), blade]], 2.2)
 			DU.fp(ci, [24.5, -1.8, 32, 0, 24.5, 0.2], Color(1, 1, 1, 0.65))

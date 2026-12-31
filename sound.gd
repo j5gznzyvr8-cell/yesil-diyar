@@ -7,7 +7,10 @@ const WorldS = preload("res://world.gd")
 const SFX := ["savur", "vurus", "hasar", "olum_balcik", "olum_golge", "olum_golem", "balta", "kazma", "agac",
 	"altin", "toplama", "ye", "sandik", "balik", "adim_cimen", "adim_kum", "adim_su", "tik", "satin", "gorev", "ev", "uyku",
 	"kapi", "boss_kukre", "boss_vurus", "tas_dusus", "anahtar", "kup", "diken", "adim_tas", "kristal", "yarasa", "zafer", "portal",
-	"olta_at", "balik_cek", "yakaladin", "ekim", "sulama", "hasat", "uretim"]
+	"olta_at", "balik_cek", "yakaladin", "ekim", "sulama", "hasat", "uretim",
+	"vurus_tas", "domuz", "olum_domuz", "kosu", "golem_hazir", "atil", "yoruldu", "dolu"]
+## Sık duyulan seslerin 3 çeşidi var (sfx_x, sfx_x2, sfx_x3); üst üste aynısı çalmaz
+const VARIANTS := ["savur", "vurus", "vurus_tas", "balta", "kazma", "hasar", "adim_cimen", "adim_kum", "adim_tas"]
 const AMB := ["ates", "yagmur", "kus", "cirgir", "dalga", "magara"]
 ## Ortam seslerinin kendi seviyeleri (dB)
 const AMB_GAIN := {"ates": 4.0, "yagmur": -5.0, "kus": -9.0, "cirgir": -13.0, "dalga": -8.0, "magara": -4.0}
@@ -29,6 +32,7 @@ var duck := 1.0
 var near_water := 0.0
 var water_t := 0.0
 var last_play := {}
+var last_var := {}
 var coin_combo := 0
 
 
@@ -38,6 +42,14 @@ func _ready() -> void:
 	_bus("Ortam")
 	for n in SFX:
 		streams[n] = load("res://sfx_%s.ogg" % n)
+	for n in VARIANTS:
+		for k in [2, 3]:
+			streams["%s%d" % [n, k]] = load("res://sfx_%s%d.ogg" % [n, k])
+	# aynı anda çok ses çalınca cızırtı olmasın
+	if AudioServer.get_bus_effect_count(0) == 0:
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = -0.5
+		AudioServer.add_bus_effect(0, lim)
 	for i in 10:
 		var p := AudioStreamPlayer.new()
 		p.bus = "Efekt"
@@ -117,7 +129,13 @@ func play(sfx_name: String, pos = null, vol_db: float = 0.0, pitch_var: float = 
 	if p == null:
 		p = pool[pool_i]
 		pool_i = (pool_i + 1) % pool.size()
-	p.stream = streams[sfx_name]
+	var key := sfx_name
+	if VARIANTS.has(sfx_name):
+		var k: int = (int(last_var.get(sfx_name, 0)) + randi_range(1, 2)) % 3
+		last_var[sfx_name] = k
+		if k > 0:
+			key = "%s%d" % [sfx_name, k + 1]
+	p.stream = streams[key]
 	p.volume_db = v
 	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
 	p.play()

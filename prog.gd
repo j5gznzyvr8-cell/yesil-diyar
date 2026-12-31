@@ -42,10 +42,10 @@ static func need(l: int) -> int:
 
 
 ## n. köy ilanı (aynı n her zaman aynı ilanı verir). "go" ilanında hedef noktayı main.gd ekler.
-static func bounty(n: int, lvl: int) -> Dictionary:
+static func bounty(n: int, lvl: int, cap: int = 9999) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9137 + n * 7919
-	var kinds: Array = ["slime", "golem", "shadow", "wood", "stone", "fish", "harvest", "go"]
+	var kinds: Array = ["slime", "golem", "shadow", "wood", "stone", "fish", "harvest", "go", "boar"]
 	if lvl >= 8:
 		kinds.append("elite")
 	var k: String = kinds[rng.randi() % kinds.size()]
@@ -59,6 +59,10 @@ static func bounty(n: int, lvl: int) -> Dictionary:
 			g = mini(6 + n, 60)
 			t = "İlan: Balçık Avı"
 			d = "Balçıklar yine tarlalara dadandı. %d balçık yen." % g
+		"boar":
+			g = mini(3 + n / 3, 25)
+			t = "İlan: Domuz Sürüsü"
+			d = "Yaban domuzları ekinleri eziyor. %d yaban domuzu yen." % g
 		"golem":
 			g = mini(3 + n / 3, 25)
 			t = "İlan: Taş Devler"
@@ -68,11 +72,11 @@ static func bounty(n: int, lvl: int) -> Dictionary:
 			t = "İlan: Gece Nöbeti"
 			d = "Gölgeler köye yaklaşıyor. Gece dışarı çık ve %d gölge yen." % g
 		"wood":
-			g = mini(12 + 2 * n, 150)
+			g = mini(mini(12 + 2 * n, 150), cap)
 			t = "İlan: Kış Hazırlığı"
 			d = "Köyün kış için oduna ihtiyacı var. %d odun getir." % g
 		"stone":
-			g = mini(10 + 2 * n, 120)
+			g = mini(mini(10 + 2 * n, 120), cap)
 			t = "İlan: Yeni Duvarlar"
 			d = "Köyün duvarlarını onarmak için %d taş getir." % g
 		"fish":

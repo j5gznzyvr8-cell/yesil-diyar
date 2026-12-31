@@ -20,6 +20,7 @@ class Player:
 	var wp: Dictionary = CD.WEAPONS[0]
 	var time := 0.0
 	var lantern := false
+	var tired := false
 
 	func _process(dt: float) -> void:
 		time += dt
@@ -63,6 +64,12 @@ class Player:
 			_boat(false)
 		if attacking and not up:
 			_arm(off, ang, reach, p)
+		if tired and dying <= 0.0:
+			# ter damlaları ve soluk
+			for k in 3:
+				var q := fposmod(time * 1.6 + k * 0.33, 1.0)
+				var sx := (-1.0 if k % 2 == 0 else 1.0) * (9.0 + q * 7.0)
+				DU.fe(self, sx, -34.0 - sin(q * PI) * 9.0 + q * 8.0, 1.6, 2.4, Color(0.62, 0.88, 1.0, 0.95 * (1.0 - q)))
 		if lantern and dying <= 0.0:
 			var lx := -9.0 if cos(dir) >= 0.0 else 9.0
 			var sw := sin(time * 3.0 + walk) * 0.2
@@ -183,6 +190,15 @@ class Enemy:
 	var phase := 1
 	var arm := 0.0
 	var wave_n := 0
+	# özel saldırı: "" yok, wind işaret, go saldırı, rest dinlenme, stun sersem
+	var st := ""
+	var st_t := 0.0
+	var st_d := 1.0
+	var aim := Vector2.RIGHT
+	var go := 0.0
+	var cd := 1.0
+	var side := 1.0
+	var kb_n := 0.0
 
 	func _process(_dt: float) -> void:
 		if dying >= 0.0:
@@ -219,11 +235,20 @@ class Enemy:
 			for k in 3:
 				var a := t * 2.0 + k * TAU / 3.0
 				DU.fc(self, cos(a) * (r + 6.0), -r - 8.0 + sin(a * 1.3) * 6.0, 1.6, Color(1, 0.92, 0.5, 0.9))
-		if type == "slime":
+		if dying < 0.0 and st == "wind":
+			_warn()
+		if type == "boar":
+			_draw_boar(fl)
+		elif type == "slime":
 			var hop := 0.0 if sub else maxf(0.0, sin(t * 7.0))
-			var y := -hop * 8.0
-			var sx := 1.0 + (1.0 - hop) * 0.14 - hop * 0.06
-			var sy := 0.8 + hop * 0.2
+			if st == "wind":
+				hop = -0.5   # sıçramadan önce yere yapışır
+			elif st == "go":
+				hop = sin(clampf(1.0 - st_t / st_d, 0.0, 1.0) * PI) * 2.6
+			var y := -maxf(hop, 0.0) * 8.0
+			var hs := minf(hop, 1.0)
+			var sx := 1.0 + (1.0 - hs) * 0.14 - hs * 0.06
+			var sy := 0.8 + hs * 0.2
 			var cy := y - r * sy * 0.78
 			if not sub:
 				DU.fe(self, 1, 1, r * 0.9, r * 0.33, Color(0.055, 0.1, 0.16, 0.22))
@@ -261,6 +286,11 @@ class Enemy:
 				pts.append(Vector2(cos(aa) * 12.0, y - 4.0 + sin(aa) * 12.0))
 			for i in 5:
 				pts.append(Vector2(12.0 - i * 6.0, y + 11.0 + (-4.0 if i % 2 else 0.0) + sin(t * 8.0 + i) * 1.6))
+			if st == "go":
+				# hızlanırken arkasında iz bırakır
+				for k in 3:
+					var bq := -aim * (10.0 + k * 11.0)
+					DU.fe(self, bq.x, bq.y + y, 11.0 - k * 2.0, 12.0 - k * 2.0, Color(0.42, 0.24, 0.8, 0.3 - k * 0.08))
 			DU.fc(self, 0, y - 2, 22, Color(0.55, 0.31, 1.0, 0.12))
 			var q := pts.duplicate()
 			q.append(pts[0])
@@ -275,12 +305,18 @@ class Enemy:
 			DU.fe(self, -4, y - 4, 2.4, 3, Color("ff4d6d"))
 			DU.fe(self, 4, y - 4, 2.4, 3, Color("ff4d6d"))
 		else:
-			var st := sin(t * 4.0) * 1.5
+			var sw := sin(t * 4.0) * 1.5
+			var up := 0.0
+			if st == "wind":
+				up = minf(1.0, (1.0 - st_t / st_d) * 1.6) * 16.0
+				sw = 0.0
+			elif st == "go" or st == "rest":
+				sw = 0.0
 			var B := Color.WHITE if fl else Color("959aa2")
 			var B2 := Color.WHITE if fl else Color("adb1b8")
 			DU.fe(self, 1, 2, 17, 5.5, Color(0.055, 0.1, 0.16, 0.25))
-			DU.shapes(self, [["r", -10, -4 + st, 8, 11, 2, B], ["r", 2, -4 - st, 8, 11, 2, B],
-				["r", -21, -27 - st, 8, 18, 3, B], ["r", 13, -27 + st, 8, 18, 3, B],
+			DU.shapes(self, [["r", -10, -4 + sw, 8, 11, 2, B], ["r", 2, -4 - sw, 8, 11, 2, B],
+				["r", -21, -27 - sw - up, 8, 18, 3, B], ["r", 13, -27 + sw - up, 8, 18, 3, B],
 				["r", -15, -30, 30, 27, 7, B2], ["r", -10, -42, 20, 15, 5, B2]], 2.8, Color("24232b"))
 			DU.fe(self, -6, -27, 7, 3, Color("6dbf5a"))
 			DU.fe(self, 8, -39, 4.5, 2, Color("6dbf5a"))
@@ -289,12 +325,74 @@ class Enemy:
 			DU.fc(self, 0, -15, 7, Color(0.37, 0.95, 1.0, 0.15))
 			DU.frr(self, -6, -37, 4, 3, 1, Color("5ff2ff"))
 			DU.frr(self, 2, -37, 4, 3, 1, Color("5ff2ff"))
+		if st == "stun" and dying < 0.0:
+			# sersem: başının çevresinde dönen yıldızlar
+			var sy2 := -112.0 if type == "boss" else -34.0
+			for k in 3:
+				var sa := t * 5.0 + k * TAU / 3.0
+				DU.fc(self, cos(sa) * (26.0 if type == "boss" else 13.0), sy2 + sin(sa) * 4.0, 3.2 if type == "boss" else 2.2, Color("ffe27a"))
 		if hp < max_hp and dying < 0.0 and type != "boss":
 			var w := r * 2.0 + 8.0
-			var yy := -52.0 if type == "golem" else (-36.0 if type == "shadow" else (-42.0 if type == "bat" else -(r * 2.0 + 12.0)))
+			var yy := -52.0 if type == "golem" else (-36.0 if type == "shadow" else (-42.0 if type == "bat" else (-38.0 if type == "boar" else -(r * 2.0 + 12.0))))
 			DU.frr(self, -w / 2.0 - 1.5, yy - 1.5, w + 3.0, 7, 3.5, DU.OUT)
 			DU.frr(self, -w / 2.0, yy, maxf(2.0, w * hp / max_hp), 4, 2, Color("ffc933") if elite else Color("ff5b6b"))
 
+
+	## Saldırı işareti: golemde yerde büyüyen çember, ötekilerde saldıracağı yönü gösteren iz
+	func _warn() -> void:
+		var q := clampf(1.0 - st_t / maxf(st_d, 0.01), 0.0, 1.0)
+		var c := Color(1.0, 0.32, 0.25, 0.16 + 0.22 * q)
+		if type == "golem":
+			DU.fe(self, 0, 0, 74.0, 52.0, Color(1.0, 0.3, 0.22, 0.12))
+			DU.fe(self, 0, 0, 74.0 * q, 52.0 * q, c)
+			draw_polyline(DU.ell(0, 0, 74.0, 52.0), Color(1.0, 0.45, 0.35, 0.75), 2.0, true)
+			return
+		var ln: float = {"boar": 230.0, "boss": 300.0, "slime": 95.0, "shadow": 120.0, "bat": 120.0}.get(type, 100.0)
+		var w: float = 24.0 if type == "boss" else (12.0 if type == "boar" else 7.0)
+		var n := Vector2(-aim.y, aim.x) * w
+		var a := aim * (r + 4.0)
+		var b := aim * (r + 4.0 + ln * (0.35 + 0.65 * q))
+		draw_colored_polygon(PackedVector2Array([a - n * 0.7, a + n * 0.7, b + n, b + aim * w * 1.4, b - n]), c)
+
+	## Yaban domuzu: iri gövde, sivri dişler; toslamadan önce yeri eşeler
+	func _draw_boar(fl: bool) -> void:
+		var f := -1.0 if (aim.x if st != "" else (target - position).x) < 0.0 else 1.0
+		var run := t * (22.0 if st == "go" else 9.0)
+		var leg := 0.0 if st == "wind" or st == "stun" else sin(run) * 3.0
+		var dip := 0.0
+		if st == "wind":
+			dip = 3.0 + sin(t * 30.0) * 0.8
+		elif st == "go":
+			dip = 3.0
+		var bob := absf(sin(run)) * 1.6 if st != "wind" and st != "stun" else 0.0
+		var B := Color.WHITE if fl else Color("7a5236")
+		var B2 := Color.WHITE if fl else Color("6a4429")
+		var L := Color.WHITE if fl else Color("4a2f1d")
+		var oc := Color("20120a")
+		DU.fe(self, 1, 1, 18, 6, Color(0.05, 0.08, 0.1, 0.27))
+		draw_set_transform(Vector2(0, -bob), 0.0, Vector2(f, 1))
+		var scrape := absf(sin(t * 14.0)) * 5.0 if st == "wind" else 0.0
+		DU.shapes(self, [["r", -12 - leg, -8, 5, 9, 2, L], ["r", -4 + leg, -8, 5, 9, 2, L], ["r", 5 - leg, -8, 5, 9, 2, L], ["r", 11 + leg - scrape, -8, 5, 9, 2, L]], 1.8, oc)
+		draw_polyline(DU.v2([-17, -17, -21, -20, -19, -23]), oc, 2.4, true)
+		DU.shapes(self, [["e", -1, -15, 17, 11, 0.0, B], ["e", 13, -13 + dip, 9.5, 8.5, 0.0, B2]], 2.4, oc)
+		# sırt kılları
+		for k in 7:
+			var hx := -13.0 + k * 4.0
+			var hy := -24.5 - sin((k + 0.5) / 7.0 * PI) * 2.0
+			DU.fp(self, [hx - 2.4, hy + 3.0, hx - 1.5, hy - 3.5, hx + 2.4, hy + 2.6], Color.WHITE if fl else Color("3a2415"))
+		if not fl:
+			DU.fe(self, -3, -19, 11, 4, Color(1, 1, 1, 0.1))
+			DU.fe(self, -1, -8.5, 13, 3.4, Color(0.95, 0.8, 0.6, 0.16))
+		# kulak, burun, diş, göz
+		DU.fp(self, [7, -20 + dip, 6, -27 + dip, 12, -21 + dip], Color.WHITE if fl else Color("5a3822"))
+		DU.shapes(self, [["e", 22, -11 + dip, 3.6, 4.4, 0.0, Color.WHITE if fl else Color("c98f78")]], 1.8, oc)
+		DU.fc(self, 22.6, -12.2 + dip, 0.8, oc)
+		DU.fc(self, 22.6, -9.8 + dip, 0.8, oc)
+		DU.fp(self, [16, -8 + dip, 20, -7 + dip, 22.5, -14.5 + dip, 18, -9.5 + dip], Color("fff6dc"))
+		var ec := Color("ff4a3a") if st == "wind" or st == "go" else Color("1a0e08")
+		DU.fc(self, 13.5, -16 + dip, 1.9, ec)
+		draw_line(Vector2(10.5, -19.5 + dip), Vector2(16, -17.6 + dip), oc, 1.7, true)
+		draw_set_transform(Vector2.ZERO)
 
 	func _draw_bat(fl: bool) -> void:
 		var y := -22.0 + sin(t * 6.0) * 3.0
@@ -324,7 +422,7 @@ class Enemy:
 		var sleep := mode == "sleep"
 		var br := sin(t * (1.4 if sleep else 4.0))
 		DU.fe(self, 2, 3, 44, 13, Color(0.03, 0.04, 0.08, 0.38))
-		var cc := Color("5ff2ff") if phase == 1 else Color("ff5a4a")
+		var cc: Color = [Color("5ff2ff"), Color("5ff2ff"), Color("ff5a4a"), Color("ffb02e")][clampi(phase, 0, 3)]
 		if sleep:
 			cc = Color("3a5a66")
 		var B := Color.WHITE if fl else Color("7d8490")

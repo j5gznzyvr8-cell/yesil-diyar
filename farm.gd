@@ -90,7 +90,7 @@ func harvest(i: int) -> int:
 	var c: String = p["c"]
 	var C: Dictionary = CROPS[c]
 	var n: int = C["yield"]
-	main.inv[c] += n
+	main.bag_add(c, n)
 	plots[i] = {"c": "", "g": 0, "w": false}
 	var q := center(i)
 	main.fx.burst(q + Vector2(0, -10), Color("7fe07a"), 10, 110.0)

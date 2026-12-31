@@ -121,7 +121,7 @@ func build() -> void:
 	position = ORIGIN
 	z_index = -10
 	depth = maxi(1, int(main.dg["depth"]))
-	hit_dmg = 2 + floori((depth - 1) / 2.0)
+	hit_dmg = 2 + (1 if depth >= 3 else 0) + (1 if depth >= 7 else 0)
 	codes.resize(W * H)
 	closed.resize(W * H)
 	seen_px.resize(W * H)
@@ -201,7 +201,7 @@ func build() -> void:
 		boss.room = BOSS_ROOM
 		boss.spawn = 1.0
 		boss.t = 0.0
-		boss.hp = roundi(200.0 * (1.0 + 0.5 * (depth - 1)) * (1.0 + (main.lvl - 1) * 0.03))
+		boss.hp = main.enemy_hp("boss", minf(1.6, 1.0 + 0.07 * (depth - 1)))
 		boss.max_hp = boss.hp
 		boss.sp *= minf(1.5, 1.0 + 0.05 * (depth - 1))
 	explored = Image.create(W * 4, H * 4, false, Image.FORMAT_RGBA8)
@@ -511,7 +511,7 @@ func _start_fight(r: int) -> void:
 			if code(tt.x, tt.y) == 2:
 				spawns.append([src[0], tt.x, tt.y])
 				break
-	var hm: float = 2.0 * (1.0 + 0.45 * (depth - 1)) * (1.0 + (main.lvl - 1) * 0.05)
+	var hm: float = minf(1.7, 1.0 + 0.09 * (depth - 1))
 	for d in spawns:
 		var tp := Vector2i(int(d[1]), int(d[2]))
 		var e = main._make_enemy(str(d[0]), wc(tp) + Vector2(0, 6))
@@ -519,7 +519,7 @@ func _start_fight(r: int) -> void:
 		e.room = r
 		e.sight = 900.0
 		e.hp = roundi(e.hp * hm)
-		e.atk += floori((depth - 1) / 2.0)
+		e.atk += (1 if depth >= 4 else 0) + (1 if depth >= 9 else 0)
 		e.coin_mul = 1.5 + 0.3 * (depth - 1)
 		if depth >= 2 and randf() < minf(0.4, 0.1 * (depth - 1)):
 			main.make_elite(e)
@@ -602,9 +602,9 @@ func open_chest(k: String) -> void:
 		main.dg["chest"] = true
 		for i in 10:
 			main._drop("coin", pos, 5)
-		main.max_hp += 2
+		main.inv["iksir"] += 2
 		main.hp = main.max_hp
-		main.fx.text(pos + Vector2(0, -34), "Kalp kabı! +1 kalp", Color("ff6b81"), true)
+		main.fx.text(pos + Vector2(0, -34), "2 Şifa İksiri!", Color("ff6b81"), true)
 	main.save_game()
 
 
@@ -705,7 +705,7 @@ func boss_ai(e, dt: float) -> void:
 	if m == "sleep":
 		e.arm = 0.0
 		return
-	var fast := 1.3 if e.phase == 2 else 1.0
+	var fast := _boss_fast(e)
 	if m == "wake":
 		e.arm = 0.6 + sin(e.t * 18.0) * 0.2
 		if e.mt <= 0.0:
@@ -722,15 +722,60 @@ func boss_ai(e, dt: float) -> void:
 		e.arm = minf(1.0, e.arm + dt * 2.6)
 		if e.mt <= 0.0:
 			e.arm = 0.0
+			e.wave_n -= 1
+			if e.wave_n > 0:
+				_boss_slam(e, 0.62)   # öfkeliyken arka arkaya vurur
+			else:
+				e.mode = "recover"
+				e.mt = 0.8 / fast
+	elif m == "charge_w":
+		# işaret: hangi yöne koşacağı yerde görünür, son anda yön kilitlenir
+		e.arm = 0.35 + sin(e.t * 26.0) * 0.1
+		e.st_t = e.mt
+		if e.mt > 0.3:
+			e.aim = dv / d
+		if randf() < dt * 16.0:
+			main.fx.dust(e.position - e.aim * 26.0, Color(0.6, 0.57, 0.5, 0.8), 1)
+		if e.mt <= 0.0:
+			e.st = ""
+			e.mode = "charge"
+			e.mt = 0.95
+			main.snd.play("kosu", e.position, 2.0, 0.05)
+	elif m == "charge":
+		var was: Vector2 = e.position
+		var st: Vector2 = e.aim * (310.0 + 25.0 * e.phase) * dt
+		main._move_body(e, st, e.r * 0.75)
+		main.shake = maxf(main.shake, 3.0)
+		if randf() < dt * 30.0:
+			main.fx.dust(e.position, Color(0.62, 0.58, 0.52, 0.8), 1)
+		if d < e.r + 16.0:
+			main.hurt_player(hit_dmg + 1, e.position)
+		if was.distance_to(e.position) < st.length() * 0.35:
+			# duvara çarptı: sersemler (daha çok hasar alır), tavandan kaya düşer
+			main.snd.play("boss_vurus", e.position, 2.0, 0.05)
+			main.shake = maxf(main.shake, 12.0)
+			main.haptic(60)
+			e.st = "stun"
+			e.st_d = 1.8
+			e.mode = "dizzy"
+			e.mt = 1.8
+			_drop_rocks(2 + e.phase, 60.0, 170.0)
+		elif e.mt <= 0.0:
 			e.mode = "recover"
-			e.mt = 0.7 / fast
+			e.mt = 0.7
+	elif m == "dizzy":
+		e.arm = 0.0
+		e.st_t = e.mt
+		if e.mt <= 0.0:
+			e.st = ""
+			_boss_walk(e, 0.7)
 	elif m == "rocks":
 		e.arm = 0.5 + sin(e.t * 10.0) * 0.15
 		if e.mt <= 0.0:
 			_boss_walk(e, 0.9)
 	elif m == "shards":
 		e.arm = 0.8
-		if e.wave_n < 3 and e.mt <= 1.3 - e.wave_n * 0.45:
+		if e.wave_n < (3 if e.phase < 3 else 4) and e.mt <= 1.3 - e.wave_n * (0.45 if e.phase < 3 else 0.36):
 			_shard_wave(e, e.wave_n)
 			e.wave_n += 1
 		if e.mt <= 0.0:
@@ -738,24 +783,49 @@ func boss_ai(e, dt: float) -> void:
 	elif m == "stagger":
 		e.arm = 0.3 + sin(e.t * 30.0) * 0.12
 		if e.mt <= 0.0:
-			_summon_bats(e, 2)
+			_summon_bats(e, 2 if e.phase == 2 else 3)
 			_boss_walk(e, 0.6)
 	elif m == "recover":
 		e.arm = move_toward(e.arm, 0.0, dt * 3.0)
 		if e.mt <= 0.0:
 			_boss_walk(e, randf_range(0.9, 1.6) / fast)
 	# öfke evresi
-	if e.phase == 1 and e.hp * 2 <= e.max_hp and e.mode != "slam":
-		e.phase = 2
+	var busy: bool = m == "slam" or m == "charge" or m == "charge_w" or m == "dizzy" or m == "stagger"
+	if not busy and ((e.phase == 1 and e.hp * 100 <= e.max_hp * 65) or (e.phase == 2 and e.hp * 100 <= e.max_hp * 28)):
+		e.phase += 1
+		main._drop("heart", e.position + Vector2(0, 30), 1)
 		e.mode = "stagger"
 		e.mt = 1.4
 		main.snd.play("boss_kukre", null, 3.0, 0.0)
 		main.shake = 12.0
 		main.haptic(90)
-		main.toast("Muhafız öfkelendi!")
+		main.toast("Muhafız öfkelendi!" if e.phase == 2 else "Muhafız çıldırdı!")
 		main.fx.burst(e.position + Vector2(0, -60), Color("ff5a4a"), 30, 200.0)
-	if d < e.r + 12.0:
-		main.hurt_player(1, e.position)
+	if d < e.r + 12.0 and m != "dizzy" and m != "stagger":
+		main.hurt_player(hit_dmg - 1, e.position)
+
+
+func _boss_fast(e) -> float:
+	return [1.0, 1.0, 1.25, 1.4][clampi(e.phase, 0, 3)]
+
+
+func _boss_slam(e, t: float) -> void:
+	e.mode = "slam"
+	e.mt = t
+	var dir: Vector2 = (main.player.position - e.position).normalized()
+	hazards.append({"k": "slam", "p": e.position + dir * 44.0, "r": 82.0, "t": e.mt, "t0": e.mt})
+
+
+## Oyuncunun çevresine kaya düşürür (yere önce kırmızı çember düşer)
+func _drop_rocks(n: int, r0: float, r1: float) -> void:
+	var pp: Vector2 = main.player.position
+	for i in n:
+		var a := randf() * TAU
+		var q := pp + Vector2(cos(a), sin(a)) * randf_range(r0, r1) * (0.0 if i == 0 else 1.0)
+		if blocked(q.x, q.y, 8.0):
+			continue
+		var tt := 1.0 + i * 0.18
+		hazards.append({"k": "rock", "p": q, "r": 34.0, "t": tt, "t0": tt})
 
 
 func _boss_walk(e, t: float) -> void:
@@ -764,33 +834,30 @@ func _boss_walk(e, t: float) -> void:
 
 
 func _boss_choose(e, d: float) -> void:
-	var fast := 1.3 if e.phase == 2 else 1.0
+	var fast := _boss_fast(e)
 	var r := randf()
-	if d < 125.0 and r < 0.75:
-		e.mode = "slam"
-		e.mt = 0.85 / fast
-		var dir: Vector2 = (main.player.position - e.position).normalized()
-		hazards.append({"k": "slam", "p": e.position + dir * 44.0, "r": 82.0, "t": e.mt, "t0": e.mt})
+	if d < 125.0 and r < 0.6:
+		e.wave_n = [1, 1, 2, 3][clampi(e.phase, 0, 3)]
+		_boss_slam(e, maxf(0.68, 0.88 / fast))
 		main.snd.play("boss_kukre", e.position, -7.0, 0.1)
-	elif e.phase == 2 and r < 0.55:
+	elif d > 90.0 and r < 0.42:
+		e.mode = "charge_w"
+		e.mt = maxf(0.7, 0.95 / fast)
+		e.st = "wind"
+		e.st_t = e.mt
+		e.st_d = e.mt
+		e.aim = (main.player.position - e.position).normalized()
+		main.snd.play("boss_kukre", e.position, -2.0, 0.08)
+	elif e.phase >= 2 and r < 0.72:
 		e.mode = "shards"
 		e.mt = 1.7
 		e.wave_n = 0
 		main.snd.play("boss_kukre", e.position, -5.0, 0.1)
 	else:
 		e.mode = "rocks"
-		var n := 3 if e.phase == 1 else 5
-		e.mt = 1.2 + n * 0.2
-		var pp: Vector2 = main.player.position
-		for i in n:
-			var q := pp
-			if i > 0:
-				var a := randf() * TAU
-				q = pp + Vector2(cos(a), sin(a)) * randf_range(50.0, 130.0)
-			if blocked(q.x, q.y, 8.0):
-				continue
-			var tt := 1.0 + i * 0.2
-			hazards.append({"k": "rock", "p": q, "r": 34.0, "t": tt, "t0": tt})
+		var n: int = 2 + e.phase * 2
+		e.mt = 1.0 + n * 0.18
+		_drop_rocks(n, 45.0, 135.0)
 		main.snd.play("boss_kukre", e.position, -4.0, 0.1)
 		main.shake = maxf(main.shake, 5.0)
 
@@ -873,15 +940,14 @@ func _boss_finish() -> void:
 	main._drop("heart", bp, 1)
 	var gain := ""
 	if depth == 1:
-		main.max_hp += 2
 		main.bonus += 1
-		gain = "+1 kalp  •  +1 güç"
+		gain = "+1 kalp  •  +1 güç" if main.add_heart() else "+1 güç"
 	elif depth % 2 == 1:
 		main.bonus += 1
 		gain = "+1 güç"
 	else:
-		main.max_hp = mini(main.max_hp + 2, 80)
-		gain = "+1 kalp"
+		main.inv["iksir"] += 2
+		gain = "2 Şifa İksiri"
 	main.hp = main.max_hp
 	main.fx.burst(bp + Vector2(0, -30), Color("ffd34d"), 40, 220.0)
 	main.ground_fx.ring(bp, 120.0, Color(1, 0.86, 0.35), 0.9, 5.0)
@@ -1116,7 +1182,7 @@ class Glow:
 		# boss gözleri
 		if D.boss != null and is_instance_valid(D.boss) and D.boss.mode != "sleep" and D.boss.dying < 0.0:
 			var bp: Vector2 = D.boss.position - ORIGIN
-			var cc := Color(0.37, 0.95, 1.0, 0.45) if D.boss.phase == 1 else Color(1, 0.35, 0.25, 0.55)
+			var cc := Color(0.37, 0.95, 1.0, 0.45) if D.boss.phase == 1 else (Color(1, 0.35, 0.25, 0.55) if D.boss.phase == 2 else Color(1, 0.7, 0.2, 0.6))
 			for sx in [-8.0, 8.0]:
 				var ex: float = sx
 				DU.fc(self, bp.x + ex, bp.y - 71, 8, cc)

@@ -123,7 +123,8 @@ func _run() -> void:
 		return
 	Engine.time_scale = 2.0
 	_check("2 kalple başlar", main.max_hp, 4)
-	main.max_hp = 60
+	main.max_hp = 12
+	main.up["bag"] = 4
 	main.start_play()
 	for g in [2, 1, 0]:
 		main.set_gfx(g)
@@ -179,7 +180,8 @@ func _run() -> void:
 	D._boss_choose(b, 500.0)
 	await _until(func(): return b.mode == "walk" and D.hazards.is_empty(), 300)
 	_say("yumruk ve kaya yağmuru denendi")
-	main.damage_enemy(b, int(b.hp) - 60, 0.0)
+	_check("muhafız erken öfkelenmez", b.phase, 1)
+	main.damage_enemy(b, int(b.hp) - int(b.max_hp * 0.5), 0.0)
 	ok = await _until(func(): return b.phase == 2 and b.mode == "walk", 400)
 	_say("öfke evresi ve yarasalar: " + str(ok))
 	b.mode = "shards"
@@ -187,7 +189,21 @@ func _run() -> void:
 	b.wave_n = 0
 	await _until(func(): return b.mode == "walk" and D.shots.is_empty(), 400)
 	_say("kristal parçalar denendi")
-	main.damage_enemy(b, 999, 0.0)
+	# üstüne koşma, duvara çarpıp sersemleme, üçüncü evre
+	await _until(func(): return b.mode == "walk", 300)
+	b.mode = "charge_w"
+	b.mt = 0.5
+	b.st = "wind"
+	b.st_t = 0.5
+	b.st_d = 0.5
+	ok = await _until(func(): return b.mode == "charge", 200)
+	var ch: bool = await _until(func(): return b.mode == "dizzy" or b.mode == "recover", 200)
+	_say("muhafız koştu: %s, durdu: %s" % [str(ok), str(ch)])
+	await _until(func(): return b.mode == "walk", 300)
+	main.damage_enemy(b, int(b.hp) - int(b.max_hp * 0.2), 0.0)
+	ok = await _until(func(): return b.phase == 3 and b.mode == "walk", 500)
+	_say("üçüncü evre: " + str(ok))
+	main.damage_enemy(b, 99999, 0.0)
 	ok = await _until(func(): return D.boss_state == "dead", 600)
 	_say("boss yenildi: " + str(ok))
 	# çıkış
@@ -203,6 +219,7 @@ func _run() -> void:
 	await _stage10()
 	await _stage11()
 	await _stage12()
+	await _stage13()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
 	said.append("SMOKE OK")
@@ -671,6 +688,126 @@ func _stage12() -> void:
 	_check("menüde beklerken 30", int(Engine.max_fps == 30), 1)
 	main.set_paused(false)
 	Engine.max_fps = 0
+
+
+## 1.0.2: çanta sınırı, 6 kalp, yorulma, canavarların canı ve özel saldırıları, eski kayıt
+func _stage13() -> void:
+	main.dialog = null
+	main.in_dungeon = false
+	# çanta
+	main.up["bag"] = 0
+	main.inv["wood"] = 18
+	_check("çantaya sığan", main.bag_add("wood", 5), 2)
+	_check("çanta sınırı", int(main.inv["wood"]), 20)
+	_check("dolu çantaya girmez", main.bag_add("wood", 3), 0)
+	main.inv["wood"] = 90
+	main.bag_add("wood", 1)
+	_check("fazlalık silinmez", int(main.inv["wood"]), 90)
+	for lv in 5:
+		main.up["bag"] = lv
+		for bi in 60:
+			var b: Dictionary = main.ProgS.bounty(bi, 1 + bi, main.bag_cap())
+			if (b["kind"] == "wood" or b["kind"] == "stone") and int(b["goal"]) > main.bag_cap():
+				_say("HATA ilan çantaya sığmıyor: %d" % int(b["goal"]))
+	main.inv["wood"] = 5
+	main.open_bag(false, 0)
+	await _until(func(): return false, 10)
+	main.close_shop()
+	# kalp
+	main.max_hp = 10
+	_check("altıncı kalp", int(main.add_heart()), 1)
+	_check("yedinci kalp yok", int(main.add_heart()), 0)
+	_check("en çok 6 kalp", main.max_hp, 12)
+	# en iyi silahla kaç vuruşta ölüyorlar
+	main.weapon_i = main.CD.WEAPONS.size() - 1
+	main.up["pow"] = 8
+	main.bonus = 3
+	main.pow_t = 0.0
+	main.lvl = 20
+	var want := {"slime": [3, 4], "shadow": [4, 5], "bat": [2, 3], "boar": [6, 7], "golem": [8, 10]}
+	main.player.position = Vector2(1200, 1200)
+	for ty in want:
+		for w in main.CD.WEAPONS.size():
+			main.weapon_i = w
+			var n := ceili(float(main.enemy_hp(ty)) / float(main.dmg_val()))
+			_say("%s, silah %d: %d vuruş (can %d, hasar %d)" % [ty, w, n, main.enemy_hp(ty), main.dmg_val()])
+			if w == main.CD.WEAPONS.size() - 1 and (n < want[ty][0] or n > want[ty][1]):
+				_say("HATA %s vuruş sayısı %d" % [ty, n])
+	var bh := ceili(float(main.enemy_hp("boss")) / float(main.dmg_val()))
+	_say("muhafız: %d vuruş" % bh)
+	# yorulma
+	for e in main.enemies.duplicate():
+		main.damage_enemy(e, 99999, 0.0)
+	await _until(func(): return main.enemies.is_empty(), 200)
+	main.sta = 100.0
+	main.tired = 0.0
+	main.atk_cd = 0.0
+	main.weapon_i = 0
+	var sw := 0
+	var prev := 0.0
+	var dummy = main._make_enemy("golem", main.player.position + Vector2(26, 0))
+	dummy.hp = 99999
+	dummy.max_hp = 99999
+	main.attack_held = true
+	for k in 900:
+		main.attack_held = true
+		dummy.cd = 9.0
+		dummy.st = ""
+		dummy.position = main.player.position + Vector2(26, 0)
+		await _until(func(): return false, 1)
+		if main.player.atk > prev + 0.01:
+			sw += 1
+		prev = main.player.atk
+		if main.tired > 0.0:
+			break
+	_say("basılı tutunca %d vuruşta yoruldu" % sw)
+	_check("yorulma sayısı", int(sw >= 6 and sw <= 8), 1)
+	_check("yorulunca bırakır", int(main.attack_held), 0)
+	var rest: bool = await _until(func(): return main.tired <= 0.0, 200)
+	_check("soluklandı", int(rest and main.sta > 40.0), 1)
+	main.damage_enemy(dummy, 999999, 0.0)
+	# özel saldırılar: her canavar işaret verip saldırmalı
+	for ty in want:
+		var e = main._make_enemy(ty, main.player.position + Vector2(70, 0))
+		var seen := {}
+		for k in 500:
+			await _until(func(): return false, 1)
+			if not is_instance_valid(e) or e.dying >= 0.0:
+				break
+			main.player.inv_t = 1.0
+			e.fade = 1.0          # gölge gündüz solmasın
+			if e.position.distance_to(main.player.position) > 240.0:
+				e.position = main.player.position + Vector2(70, 0)
+			seen[e.st] = true
+			if seen.has("wind") and seen.has("go") and (seen.has("rest") or seen.has("stun")):
+				break
+		_check("%s özel saldırısı" % ty, int(seen.has("wind") and seen.has("go")), 1)
+		if is_instance_valid(e):
+			main.damage_enemy(e, 99999, 0.0)
+	# eski kayıt
+	main.up["hp"] = 5
+	main.max_hp = 26
+	main.up["bag"] = 0
+	main.inv["wood"] = 300
+	main.inv["coin"] = 100
+	main.refund = 0
+	main.save_game()
+	var d: Dictionary = main._load()
+	_check("kayıt okundu", int(not d.is_empty()), 1)
+	if not d.is_empty():
+		d.erase("rev")
+		main._apply_save(d)
+		_check("eski kayıt kalbi", main.max_hp, 12)
+		_check("kalp parası geri", main.refund, 140 + 220 + 330)
+		_check("eski malzeme durur", int(main.inv["wood"]), 300)
+		main._show_news()
+		_check("yenilikler penceresi", int(main.dialog != null), 1)
+		main.dialog = null
+	# sesler
+	var eksik := 0
+	for n in ["dolu", "yoruldu", "domuz", "golem_hazir", "kosu", "atil", "vurus_tas3", "olum_domuz", "savur2", "hasar3"]:
+		eksik += int(main.snd.streams.get(n) == null)
+	_check("yeni sesler", eksik, 0)
 
 
 func _fish_guide_done() -> bool:
