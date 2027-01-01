@@ -1048,7 +1048,7 @@ func _quest_box(L: float, iy: float, v: Vector2) -> void:
 	txt(fit(str(q["t"]).replace("İlan: ", ""), w - lw - 14.0, 12, true), Vector2(L + 12 + lw, iy + 14), 12, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	if is_ready:
 		draw_polyline(PackedVector2Array([Vector2(L + 13, iy + 35), Vector2(L + 16.5, iy + 38.5), Vector2(L + 22, iy + 31)]), Color("6ff08a"), 2.4, true)
-		txtw("Muhtar Arda'ya dön", Vector2(L + 28, iy + 35), w - 36.0, 12, Color("6ff08a"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txtw("Muhtar Sabri'ye dön", Vector2(L + 28, iy + 35), w - 36.0, 12, Color("6ff08a"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 	else:
 		var goal := int(q["goal"])
 		var cur := mini(main.q_cur(), goal)
@@ -1117,6 +1117,11 @@ func _guide_marker(v: Vector2) -> void:
 	txt(lbl, e + Vector2(0, -26 if e.y > cy else 27), 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 4, Color(0.08, 0.06, 0.12, 0.85), true)
 
 
+func _home_mark(ci: CanvasItem, p: Vector2, k: float) -> void:
+	DU.shapes(ci, [["p", DU.v2([p.x - 7 * k, p.y, p.x, p.y - 7 * k, p.x + 7 * k, p.y]), Color("2f9a8a")], ["r", p.x - 5 * k, p.y, 10 * k, 6.5 * k, 1, Color("fff3d0")]], 2.0)
+	ci.draw_rect(Rect2(p.x - 1.5 * k, p.y + 2.5 * k, 3 * k, 4 * k), Color("7a4f2a"))
+
+
 # ------------------------------------------------------------ mini harita
 func _minimap() -> void:
 	var r := mini_rect()
@@ -1147,6 +1152,10 @@ func _minimap() -> void:
 	if r.grow(-5.0).has_point(cvp):
 		DU.shapes(self, [["e", cvp.x, cvp.y, 5.5, 4.5, 0.0, Color("8d877c")]], 1.6)
 		DU.fe(self, cvp.x, cvp.y + 1.0, 2.2, 2.4, Color("120e14"))
+	# evin: turkuaz çatılı küçük ev
+	var hmp: Vector2 = c + (Vector2(112, 250) - pp) * sc
+	if r.grow(-6.0).has_point(hmp):
+		_home_mark(self, hmp, 0.8)
 	var vpos: Vector2 = c - pp * sc
 	vpos = vpos.clamp(r.position + Vector2(6, 6), r.end - Vector2(6, 6))
 	DU.shapes(self, [["p", DU.v2([vpos.x - 5, vpos.y + 1, vpos.x, vpos.y - 5, vpos.x + 5, vpos.y + 1]), Color("d6453d")], ["r", vpos.x - 3.5, vpos.y, 7, 5, 1, Color("f3e5c8")]], 2.0)
@@ -1309,11 +1318,12 @@ class MapMarks:
 					DU.shapes(self, [["e", cc.x, cc.y, 8, 6.5, 0.0, Color("8d877c")]], 2.0)
 					DU.fe(self, cc.x, cc.y + 1.5, 3.4, 3.6, Color("120e14"))
 					H.txt("Mağara", cc + Vector2(0, 15), 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.85), true, self)
-			if M.map_zoom >= 3.0:
-				var hc: Vector2 = H.map_to_screen(M.map.to_px(Vector2(112, 250)))
-				if r.has_point(hc):
-					DU.shapes(self, [["c", hc.x, hc.y, 5, Color("2f9a8a")]], 1.8)
-					H.txt("Evin", hc + Vector2(0, 12), 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.85), false, self)
+			# uzaktan bakınca köy simgesiyle üst üste binmesin diye biraz aşağıda durur
+			var hc: Vector2 = H.map_to_screen(M.map.to_px(Vector2(112, 250)))
+			hc.y = maxf(hc.y, vc.y + 30.0)
+			if r.has_point(hc):
+				H._home_mark(self, hc, 1.0)
+				H.txt("Evin", hc + Vector2(0, 14), 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 3, Color(0.08, 0.06, 0.12, 0.85), false, self)
 			if M.guide_on and M.guide.has("p"):
 				var gp: Vector2 = H.map_to_screen(M.map.to_px(M.guide["p"]))
 				gp = gp.clamp(r.position + Vector2(10, 10), r.end - Vector2(10, 10))
@@ -1510,14 +1520,15 @@ func _dialog(v: Vector2) -> void:
 	for i in opts.size():
 		var op: Dictionary = opts[i]
 		var r := Rect2(x + pad, oy, w - pad * 2.0, 46)
-		var dis: bool = op.get("disabled", false)
+		var left: float = main.dialog_wait()
+		var dis: bool = op.get("disabled", false) or left > 0.0
 		if dis:
 			DU.frr(self, r.position.x, oy, r.size.x, 46, 14, Color(1, 1, 1, 0.06))
 		elif i == 0:
 			grad_btn(r, Color("5fcf73"), Color("2f9448"), 14.0)
 		else:
 			grad_btn(r, Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.1), 14.0)
-		txt(fit(op["l"], r.size.x - 20.0, 15, true), Vector2(v.x / 2.0, oy + 23), 15, Color(1, 1, 1, 0.35) if dis else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
+		txt(fit(I18N.t(op["l"]) + (" (%d)" % ceili(left) if left > 0.0 else ""), r.size.x - 20.0, 15, true), Vector2(v.x / 2.0, oy + 23), 15, Color(1, 1, 1, 0.35) if dis else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 0, Color.BLACK, true)
 		dlg_boxes.append({"r": r, "o": op})
 		oy += 54.0
 	draw_set_transform(Vector2.ZERO)
@@ -1745,7 +1756,7 @@ func _shop(v: Vector2) -> void:
 	var T := Transform2D(0.0, Vector2(sc, sc), 0.0, pivot * (1.0 - sc))
 	draw_set_transform_matrix(T)
 	big_panel(x, y, w, h)
-	# başlık: Tolga'nın portresi
+	# başlık: Latif'in portresi
 	var hw := w - pad - 122.0 - 34.0 - tw(str(main.inv["coin"]), 14, true)   # altın sayacına kadar olan yer
 	var pcx := x + pad + 24.0
 	var pcy := y + pad + 24.0
@@ -1762,7 +1773,7 @@ func _shop(v: Vector2) -> void:
 	else:
 		CD.draw(self, T * Transform2D(0.0, Vector2(pcx, pcy + 26)), {"pal": main.npcs[1].pal, "dir": PI / 2.0, "s": 1.15, "time": main.real_time, "wave": false})
 		draw_set_transform_matrix(T)
-		txtw("Tolga'nın Dükkânı", Vector2(x + pad + 58, y + pad + 14), hw, 17, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
+		txtw("Latif'in Dükkânı", Vector2(x + pad + 58, y + pad + 14), hw, 17, Color("ffd25e"), HORIZONTAL_ALIGNMENT_LEFT, 0, Color.BLACK, true)
 		txtw("Ne lazımsa bende var dostum!", Vector2(x + pad + 58, y + pad + 34), hw, 12, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
 	# kapat
 	var cr := Rect2(x + w - 46, y + 10, 36, 36)
@@ -1848,7 +1859,7 @@ func _shop(v: Vector2) -> void:
 	elif bag and int(S["tab"]) == 1 and not S.get("home", false):
 		txt("Üretmek için evine git ve Çalışma masası'nı seç", Vector2(v.x / 2.0, ry + 12), 12, Color("ffe9a8"), HORIZONTAL_ALIGNMENT_CENTER)
 	elif grid:
-		txtw("Büyük çantayı Tolga satıyor" if int(main.up["bag"]) < main.BAG_CAP.size() - 1 else "Çantan en büyük boyda", Vector2(v.x / 2.0, ry + 12), w - 20.0, 12, Color("ffe9a8"))
+		txtw("Büyük çantayı Latif satıyor" if int(main.up["bag"]) < main.BAG_CAP.size() - 1 else "Çantan en büyük boyda", Vector2(v.x / 2.0, ry + 12), w - 20.0, 12, Color("ffe9a8"))
 	else:
 		txt("Hasar: %d  •  Kalp: %d" % [main.dmg_val(), int(main.max_hp / 2)], Vector2(v.x / 2.0, ry + 12), 12, Color(1, 1, 1, 0.5))
 	draw_set_transform(Vector2.ZERO)

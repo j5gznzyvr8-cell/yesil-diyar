@@ -2,9 +2,9 @@ extends RefCounted
 ## Uzun ilerleme: seviye eğrisi, bitmeyen köy ilanları ve başarım listesi.
 
 const MAX_LVL := 60
-## Toplam görev: 10 hikâye görevi + 90 ilan = 100
+## Toplam görev: 12 hikâye görevi + 88 ilan = 100
 const TOTAL_Q := 100
-const BOUNTY_MAX := 90
+const BOUNTY_MAX := 88
 
 ## Başarımlar: id, n ad, d açıklama (koşullar main.gd içindeki _ach_ok'ta)
 const ACH := [
@@ -14,7 +14,7 @@ const ACH := [
 	{"id": "elite", "n": "Seçkin Avcı", "d": "10 seçkin düşman yen"},
 	{"id": "lumber", "n": "Oduncu", "d": "Toplam 100 odun topla"},
 	{"id": "miner", "n": "Madenci", "d": "Toplam 100 taş topla"},
-	{"id": "story", "n": "Diyarın Kahramanı", "d": "Muhtar Arda'nın 10 görevini bitir"},
+	{"id": "story", "n": "Diyarın Kahramanı", "d": "Muhtar Sabri'nin 12 görevini bitir"},
 	{"id": "boss", "n": "Muhafız Avcısı", "d": "Kadim Muhafız'ı yen"},
 	{"id": "depth5", "n": "Derinlere", "d": "Mağaranın 5. katına in"},
 	{"id": "depth10", "n": "Dipsiz Mağara", "d": "Mağaranın 10. katına in"},

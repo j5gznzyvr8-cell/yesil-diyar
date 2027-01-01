@@ -7,6 +7,7 @@ const DU = preload("res://du.gd")
 const CD = preload("res://chars.gd")
 const WorldS = preload("res://world.gd")
 const I18N = preload("res://i18n.gd")
+const OmrS = preload("res://omruye.gd")
 
 ## Arsalar: sol üst köşe (karo), genişlik, ev görünümü. Geliş sırasıyla.
 const SITES := [
@@ -17,15 +18,15 @@ const SITES := [
 ]
 const BUILD := 330.0        # bir evin yapım süresi (oyun saniyesi; bir gün 300)
 const GAP := 100.0          # ev bittikten sonra yeni gelene kadar
-const NAMES := ["Ayşe", "Mehmet", "Zeynep", "Hasan", "Elif", "Kemal", "Fatma", "Osman", "Derya", "Yusuf", "Meryem", "Cem", "Selin", "İbrahim", "Nazlı", "Emre", "Can", "Defne", "Ali", "Ece", "Deniz", "Mert", "Su", "Efe", "Hatice", "Veli"]
+const NAMES := ["Tarık", "Tahir", "Zeynep", "Hasan", "Elif", "Kemal", "Fatma", "Osman", "Derya", "Yusuf", "Meryem", "Cem", "Selin", "İbrahim", "Nazlı", "Emre", "Can", "Defne", "Ali", "Ece", "Deniz", "Mert", "Su", "Efe", "Hatice", "Veli"]
 const SKIN := ["f2c8a0", "e0a878", "c98d62", "f5d3b3"]
 const HAIR := ["3b2a1a", "5a3a1e", "8a4a22", "1f1a1c", "c79a4b"]
 const SHIRT := ["b8503f", "4a7fb0", "6a9a45", "c08a35", "8a5a9a", "3f8f7c", "b0607a", "6b7280"]
 const LINES := [
 	"Bu köy her gün biraz daha güzelleşiyor.",
 	"Gece dışarıda dolaşma, gölgeler artık daha tehlikeli.",
-	"Muhtar Arda beni sıcacık karşıladı. İyi ki gelmişim.",
-	"Tolga'nın dükkânına uğradın mı? Güzel şeyleri var.",
+	"Muhtar Sabri beni sıcacık karşıladı. İyi ki gelmişim.",
+	"Latif'in dükkânına uğradın mı? Güzel şeyleri var.",
 	"Tarlaları her gün sulamayı unutma!",
 	"Deniz kenarı çok güzel ama kayıksız açılamazsın.",
 	"Mağaradan sesler geliyor. Sen oraya giriyor musun gerçekten?",
@@ -37,6 +38,7 @@ const LINES := [
 var main
 var sites: Array = []       # {"p": ilerleme, "t": bittiği an, "kid": bool, "r": çarpışma kutusu, "node"}
 var folk: Array = []
+var omr                     # Ömrüye: oyuncuyu uzaktan gözleyen çılgın kız (omruye.gd)
 var next_t := -1.0
 var last_pt := -1.0
 
@@ -45,6 +47,12 @@ var last_pt := -1.0
 func setup(d: Dictionary) -> void:
 	_add_folk(-1, "old", main.world.houses[0])
 	_add_folk(-1, "old", main.world.houses[2])
+	_add_folk(-1, "old", main.world.houses[1])
+	folk[2].nm = "Tevfik"
+	omr = OmrS.new()
+	omr.main = main
+	omr.koy = self
+	omr.setup(main.world.houses[3])
 	next_t = float(d.get("next", -1.0))
 	var ps = d.get("s", [])
 	if typeof(ps) != TYPE_ARRAY:
@@ -62,7 +70,7 @@ func save_data() -> Dictionary:
 
 
 func population() -> int:
-	return folk.size() + 2
+	return folk.size() + 3
 
 
 func _site_rect(i: int) -> Dictionary:
@@ -126,6 +134,7 @@ func update(dt: float) -> void:
 	last_pt = pt
 	if main.state == "play":
 		_progress(pt, d)
+	omr.update(dt)
 	var pp: Vector2 = main.cam.position
 	if main.in_dungeon or pp.length() > 1500.0:
 		return
@@ -254,7 +263,7 @@ func _next(f, night: bool) -> void:
 		[f.home + Vector2(randf_range(-30, 30), 14), "work"], [WorldS.FIRE + Vector2(randf_range(-60, 60), 52), "fire"],
 		[Vector2(randf_range(-130, 130), randf_range(70, 170)), ""], [Vector2(randf_range(-150, 150), randf_range(-70, -20)), ""],
 	]
-	if folk.size() > 3:
+	if folk.size() > 4:
 		P.append([folk[randi() % folk.size()].home + Vector2(18, 10), ""])
 	var c: Array = P[randi() % P.size()]
 	f.target = c[0]
@@ -344,10 +353,15 @@ func nearest(p: Vector2, rng: float):
 		if d < bd:
 			bd = d
 			best = f
+	if omr.can_talk() and omr.position.distance_to(p) < bd:
+		best = omr
 	return best
 
 
 func talk(f) -> void:
+	if f == omr:
+		omr.talk()
+		return
 	if f.site >= 0 and sites[f.site]["p"] < 1.0:
 		var pc := int(sites[f.site]["p"] * 100.0)
 		var txt := I18N.t("Bu köye yeni taşındım, evimi kendim yapıyorum.") + "\n" + I18N.t("Evin %d/100 kadarı bitti." % pc)

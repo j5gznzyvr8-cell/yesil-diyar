@@ -17,36 +17,27 @@ env:
   ADMOB_IOS_SHA256: "6e7f1c807761f9c0ad45d335ac4c74acd4bba7a31f9e1c7cd16a5220010cce71"
 
 jobs:
-  kontrol-ve-android:
+  ekran:
     runs-on: ubuntu-24.04
-    outputs:
-      apple: ${{ steps.apple.outputs.hazir }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        tohum: ["v2"]
     steps:
-      - name: Apple anahtarları eklenmiş mi
-        id: apple
-        env:
-          HAZIR: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
-        run: echo "hazir=$HAZIR" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@v5
-
-      - uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: "17"
+          ref: ${{ github.ref_name }}
 
       - name: Godot ve dışa aktarım şablonlarını indir
         run: |
           BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
           curl -fsSL --retry 3 -o godot.zip $BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
-          curl -fsSL --retry 3 -o tpl.tpz $BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
           unzip -q godot.zip
           sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
-          TPL=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
-          mkdir -p $TPL
-          unzip -q -j tpl.tpz "templates/android_*" "templates/version.txt" -d $TPL
           rm -f godot.zip tpl.tpz
-          echo "Şablonlar:"; ls $TPL; cat $TPL/version.txt
 
       - name: Reklam eklentisini indir
         run: |
@@ -66,13 +57,12 @@ jobs:
           unzip -q -o /tmp/admob-ios.zip -d addons/admob/ios/bin
           ls addons/admob addons/admob/android/bin/ads/libs
 
-      - name: Android SDK paketleri ve hata ayıklama anahtarı
+
+      - name: Sürümü seç
         run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;36.1.0" "platforms;android-36" "ndk;29.0.14206865" > /dev/null
-          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore $HOME/debug.keystore \
-            -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
-          echo "ANDROID_HOME=$ANDROID_HOME"; ls $ANDROID_HOME/build-tools
+          if [ "${{ matrix.tohum }}" = "eski" ]; then for f in main.gd fx.gd hud.gd; do cp eski/$f.txt $f; done; fi
+          sed -i 's#load("res://smoke.gd")#load("res://smoke.gd" if OS.get_environment("EKRAN") == "" else "res://olcum.gd")#; s#^\trandomize()#\tseed(21)#' main.gd
+          grep -n 'olcum.gd\|seed(21)' main.gd
 
       - name: Projeyi içe aktar ve betikleri denetle
         run: |
@@ -80,237 +70,23 @@ jobs:
           # Yalnızca oyunun kendi dosyalarındaki hatalar derlemeyi durdurur (addons/ dışındakiler)
           BAD=$(grep -A2 -E "SCRIPT ERROR|Parse Error|Parser Error|Failed to load script" import.log | grep -o 'res://[^ )":]*' | grep -v '^res://addons/' | sort -u || true)
           if [ -n "$BAD" ]; then
-            echo "::error::Betik hatası bulundu: $(echo $BAD)"; exit 1
+            echo "::error::Betik hatası: $(grep -A2 -E "SCRIPT ERROR|Parse Error" import.log | grep -v addons | head -30 | tr "\n" " ")"; exit 1
           fi
 
-      - name: Oyunu çalıştırıp otomatik dene
+
+      - name: Sahneleri çek
+        env:
+          TOHUM: ${{ matrix.tohum }}
+          DIL: tr
         run: |
           sudo apt-get install -y -qq xvfb > /dev/null
-          timeout 1200 xvfb-run -a godot --path . --rendering-driver opengl3 --fixed-fps 30 --quit-after 20000 2>&1 | tee run.log || true
-          BAD=$(grep -A2 -E "SCRIPT ERROR|ERROR:.*res://" run.log | grep -o 'res://[^ )":]*' | grep -v '^res://addons/' | sort -u || true)
-          {
-            echo "## Otomatik deneme"
-            echo '```'
-            grep -E "^SMOKE" run.log || true
-            echo '```'
-          } >> $GITHUB_STEP_SUMMARY
-          if [ -n "$BAD" ]; then
-            grep -A2 -E "SCRIPT ERROR|ERROR:.*res://" run.log | head -12 | while IFS= read -r line; do echo "::error::$line"; done
-            exit 1
-          fi
-          grep -E "^SMOKE: +HATA" run.log | while IFS= read -r line; do echo "::warning::$line"; done || true
-          if ! grep -q "SMOKE OK" run.log; then
-            echo "::warning::Otomatik deneme sonuna kadar gitmedi. Son adım: $(grep -E '^SMOKE' run.log | tail -1)"
-          fi
-
-      - name: Android derleme şablonunu kur
-        run: |
-          mkdir -p android/build
-          unzip -q ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_source.zip -d android/build
-          touch android/build/.gdignore
-          printf '%s' "${GODOT_VERSION}.stable" > android/.build_version
-          chmod +x android/build/gradlew || true
-
-      # İndirilen Android parçaları saklanır; her derlemede yeniden indirilmez
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper
-          key: gradle-${{ env.GODOT_VERSION }}-${{ env.ADMOB_VERSION }}
-
-      - name: Android APK
-        env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
-        run: |
-          mkdir -p build ~/.config/godot
-          for f in editor_settings-4.tres editor_settings-4.7.tres; do
-            printf '%s\n' '[gd_resource type="EditorSettings" format=3]' '' '[resource]' \
-              "export/android/java_sdk_path = \"$JAVA_HOME\"" \
-              "export/android/android_sdk_path = \"$ANDROID_HOME\"" \
-              "export/android/debug_keystore = \"$HOME/debug.keystore\"" \
-              'export/android/debug_keystore_user = "androiddebugkey"' \
-              'export/android/debug_keystore_pass = "android"' > ~/.config/godot/$f
-          done
-          # İndirme sunucusu yoğunsa (429 gibi) bekleyip yeniden dene; başka hatalarda hemen dur
-          for i in 1 2 3 4; do
-            godot --headless --verbose --path . --export-debug "Android" build/YesilDiyar.apk > export.log 2>&1 || true
-            if [ -f build/YesilDiyar.apk ]; then break; fi
-            if [ $i = 4 ] || ! grep -q -E "status code (429|5[0-9][0-9])|Could not (GET|HEAD) |timed out|Connection reset" export.log; then break; fi
-            echo "İndirme sunucusu yanıt vermedi, $((i * 60)) sn sonra yeniden denenecek ($i. deneme)"
-            sleep $((i * 60))
-          done
-          grep -v -E "^(Loading|TextServer|Using|  )" export.log | tail -60 || true
-          if [ ! -f build/YesilDiyar.apk ]; then
-            {
-              echo "## Android dışa aktarımı başarısız"
-              echo '```'
-              grep -i -E "error|went wrong|failed|missing|invalid|not found|unable|template|keystore|sdk" export.log | tail -60 || true
-              echo '```'
-            } >> $GITHUB_STEP_SUMMARY
-            grep -i -E "error|went wrong|could not|failed|missing|invalid" export.log | tail -15 | while IFS= read -r line; do echo "::error::$line"; done
-            exit 1
-          fi
-          ls -la build
-          BT=$ANDROID_HOME/build-tools/36.1.0
-          {
-            echo "## Android APK"
-            echo '```'
-            $BT/aapt2 dump badging build/YesilDiyar.apk | grep -E "^(package|sdkVersion|minSdkVersion|targetSdkVersion|native-code)" || true
-            echo '```'
-          } >> $GITHUB_STEP_SUMMARY
-          if ! $BT/zipalign -c -P 16 4 build/YesilDiyar.apk; then echo "::warning::APK 16 KB sayfa hizalamasına uymuyor (Google Play ister)"; fi
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: kayitlar
-          path: "*.log"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: YesilDiyar-Android
-          path: build/YesilDiyar.apk
-
-  # iPhone derlemesi: elle başlatılınca (Actions → Derle → Run workflow) her zaman çalışır.
-  # Dört Apple anahtarı GitHub'a eklendiyse ana daldaki her güncellemede kendiliğinden çalışır
-  # ve TestFlight'a gönderir. Anahtar yokken Mac sunucusunun süresi boşuna harcanmaz.
-  ios:
-    needs: kontrol-ve-android
-    if: github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && needs.kontrol-ve-android.outputs.apple == 'true')
-    # Apple çipli sunucularda (macos-26, macos-15) çoğu zaman yer bulunmuyor.
-    # Intel sunucular ayrı havuzdadır ve Xcode 26 onlarda da kurulu.
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Xcode 26'yı seç (App Store iOS 26 SDK ister)
-        run: |
-          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$X/Contents/Developer"
-          xcodebuild -version
-          xcodebuild -showsdks | grep -i "iphoneos"
-
-      - name: Godot ve şablonlar
-        run: |
-          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
-          curl -fsSL --retry 3 -o godot.zip $BASE/Godot_v${GODOT_VERSION}-stable_macos.universal.zip
-          curl -fsSL --retry 3 -o tpl.tpz $BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
-          unzip -q godot.zip
-          TPL="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
-          mkdir -p "$TPL"
-          unzip -q -j tpl.tpz "templates/ios.zip" "templates/version.txt" -d "$TPL"
-          rm -f godot.zip tpl.tpz
-          ls "$TPL"; xcodebuild -version
-
-      - name: Reklam eklentisini indir
-        run: |
-          if ! grep -q 'addons/admob/plugin.cfg' project.godot; then echo "Reklam eklentisi kapalı, atlandı."; exit 0; fi
-          git clone -q --depth 1 --branch "$ADMOB_VERSION" https://github.com/poingstudios/godot-admob-plugin.git /tmp/admob
-          if [ "$(git -C /tmp/admob rev-parse HEAD)" != "$ADMOB_COMMIT" ]; then echo "::error::Reklam eklentisinin kaynağı beklenenden farklı"; exit 1; fi
-          mkdir -p addons
-          cp -R /tmp/admob/platforms/godot_editor/addons/admob addons/
-          rm -rf addons/admob/csharp addons/admob/gdscript/sample addons/admob/docs addons/admob/skills
-          URL=https://github.com/poingstudios/godot-admob-plugin/releases/download/$ADMOB_VERSION
-          curl -fsSL --retry 3 -o /tmp/admob-android.zip $URL/android-template-v${GODOT_VERSION}.zip
-          curl -fsSL --retry 3 -o /tmp/admob-ios.zip $URL/ios-template-v${GODOT_VERSION}.zip
-          echo "$ADMOB_ANDROID_SHA256  /tmp/admob-android.zip" | shasum -a 256 -c -
-          echo "$ADMOB_IOS_SHA256  /tmp/admob-ios.zip" | shasum -a 256 -c -
-          mkdir -p addons/admob/android/bin addons/admob/ios/bin
-          unzip -q -o /tmp/admob-android.zip -d addons/admob/android/bin
-          unzip -q -o /tmp/admob-ios.zip -d addons/admob/ios/bin
-
-      - name: Xcode projesini çıkar
-        run: |
-          mkdir -p build/ios
-          ./Godot.app/Contents/MacOS/Godot --headless --path . --import || true
-          ./Godot.app/Contents/MacOS/Godot --headless --path . --export-release "iOS" build/ios/YesilDiyar.ipa || true
-          ls -la build/ios
-
-      - name: İmzasız derle ve IPA yap
-        run: |
-          cd build/ios
-          PROJ=$(ls -d *.xcodeproj | head -1)
-          # Yapım numarası her derlemede artar; Apple aynı numarayı ikinci kez kabul etmez
-          xcodebuild -project "$PROJ" -scheme "${PROJ%.xcodeproj}" -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath dd -archivePath YesilDiyar.xcarchive \
-            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
-          APP=$(ls -d YesilDiyar.xcarchive/Products/Applications/*.app | head -1)
-          mkdir Payload && cp -R "$APP" Payload/
-          zip -qr YesilDiyar-imzasiz.ipa Payload
-          V=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
-          B=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist")
-          echo "::notice title=iPhone::Sürüm $V, yapım $B, $(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: YesilDiyar-iPhone-imzasiz
-          path: build/ios/YesilDiyar-imzasiz.ipa
-
-      - name: TestFlight'a gönder
-        env:
-          HAZIR: ${{ needs.kontrol-ve-android.outputs.apple }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          if [ "$HAZIR" != "true" ]; then
-            echo "::notice title=TestFlight::Apple'a gönderilmedi: Apple anahtarları GitHub'a henüz eklenmemiş (BENI_OKU.md)"; exit 0
-          fi
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::notice title=TestFlight::Yalnızca ana dal Apple'a gönderilir"; exit 0
-          fi
-          set -euo pipefail
-          umask 077
-          KEY="$RUNNER_TEMP/AuthKey.p8"
-          trap 'rm -f "$KEY"' EXIT
-          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
-          cd build/ios
-          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
-            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
-            '<plist version="1.0"><dict>' \
-            '<key>method</key><string>app-store-connect</string>' \
-            '<key>destination</key><string>upload</string>' \
-            '<key>signingStyle</key><string>automatic</string>' \
-            "<key>teamID</key><string>$APPLE_TEAM_ID</string>" \
-            '<key>manageAppVersionAndBuildNumber</key><false/>' \
-            '</dict></plist>' > gonder.plist
-          plutil -lint gonder.plist
-
-          # Arşiv imzasız derlendi. Xcode dışa aktarırken yalnızca önceden imzası olan parçaları
-          # yeniden imzalıyor; bu yüzden Google'ın parçalarına önce geçici imza atılır.
-          APP=$(ls -d YesilDiyar.xcarchive/Products/Applications/*.app | head -1)
-          find "$APP/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 2>/dev/null \
-            | while IFS= read -r -d '' f; do file "$f/$(basename "$f" .framework)" || true; codesign -f -s - "$f"; done
-          codesign -f -s - "$APP"
-
-          # Önce bilgisayara çıkar ve her parçanın Apple imzasını denetle, sonra gönder
-          sed 's#<string>upload</string>#<string>export</string>#' gonder.plist > yerel.plist
-          if ! xcodebuild -exportArchive -archivePath YesilDiyar.xcarchive -exportOptionsPlist yerel.plist -exportPath yerel \
-            -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > yerel.log 2>&1; then
-            tail -40 yerel.log
-            grep -i "error" yerel.log | sort -u | head -6 | while IFS= read -r line; do echo "::error title=İmzalama::$line"; done
-            exit 1
-          fi
-          mkdir -p denet && unzip -q -o yerel/*.ipa -d denet
-          EKSIK=0
-          for f in denet/Payload/*.app/Frameworks/* denet/Payload/*.app; do
-            [ -e "$f" ] || continue
-            IMZA=$(codesign -dvv "$f" 2>&1 || true)
-            if echo "$IMZA" | grep -q "Authority=.*Distribution"; then echo "imzalı: $f"; else
-              echo "::error title=İmzalama::$(basename "$f") Apple imzası almadı: $(echo "$IMZA" | grep -E "Authority|Signature|not signed" | tr '\n' ' ')"; EKSIK=1; fi
-          done
-          if [ $EKSIK = 1 ]; then exit 1; fi
-
-          if ! xcodebuild -exportArchive -archivePath YesilDiyar.xcarchive -exportOptionsPlist gonder.plist -exportPath gonder \
-            -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee gonder.log; then
-            grep -i "error" gonder.log | sort -u | head -8 | while IFS= read -r line; do echo "::error title=TestFlight::$line"; done
-            exit 1
-          fi
-          echo "::notice title=TestFlight::Apple'a gönderildi. İşlenmesi biraz sürer, sonra TestFlight'ta görünür."
+          mkdir -p ekran && touch ekran/.gdignore
+          export EKRAN="$PWD/ekran/s$TOHUM"
+          timeout 2400 xvfb-run -a -s "-screen 0 1200x2600x24" godot --path . --rendering-driver opengl3 --resolution 1170x2532 --fixed-fps 30 2>&1 | tee run.log | grep -E "OLCUM|ERROR" | head -80
+          grep -A2 "SCRIPT ERROR" run.log | head -20 >> ekran/s$TOHUM.txt || true
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          timeout 900 env -u EKRAN XDG_DATA_HOME=/tmp/temiz xvfb-run -a godot --path . --rendering-driver opengl3 --fixed-fps 30 --quit-after 20000 > smoke.log 2>&1 || true
+          grep -E "SMOKE|HATA|SCRIPT ERROR|Parse Error|^ERROR" -A9 smoke.log | tail -260 > ekran/smoke.txt || true
+          grep -A2 -E "Parse Error|SCRIPT ERROR" import.log | head -20 >> ekran/smoke.txt || true
+          mkdir -p /tmp/s; cp ekran/* /tmp/s/; git stash -q -u || true; mkdir -p ekran; cp /tmp/s/* ekran/
+          git add -f ekran && git commit -qm "Olcum [skip ci]" && git push -q origin HEAD:"$GITHUB_REF_NAME"

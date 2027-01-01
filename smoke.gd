@@ -220,6 +220,7 @@ func _run() -> void:
 	await _stage11()
 	await _stage12()
 	await _stage13()
+	await _stage14()
 	Engine.time_scale = 1.0
 	print("SMOKE OK")
 	said.append("SMOKE OK")
@@ -334,14 +335,14 @@ func _stage8b() -> void:
 	if not await _ad_ready():
 		return
 	main.house_lv = 1
-	main.inv["wood"] = 20
+	main.inv["wood"] = 12
 	main.inv["stone"] = 0
 	main.inv["coin"] = 40
 	main._talk_home()
 	main.choose(main.dialog["opts"][1])
 	main.choose(main.dialog["opts"][0])
 	await _watch_mock()
-	_check("eksik odun tamamlandı", int(main.inv["wood"]), 25)
+	_check("eksik odun tamamlandı", int(main.inv["wood"]), 20)
 	_check("eksik taş tamamlandı", int(main.inv["stone"]), 10)
 	main._talk_home()
 	main.choose(main.dialog["opts"][1])
@@ -524,7 +525,7 @@ func _stage10() -> void:
 	main.qc = 0.0
 	_say("uzak ilan: %s" % main.cq_kind())
 	await _until(func(): return false, 3)
-	_check("Arda'nın işareti ilanda görünüyor", int(main.npcs[0].badge), 1)
+	_check("Sabri'nin işareti ilanda görünüyor", int(main.npcs[0].badge), 1)
 	var p0: Vector2 = main.bounty_target()
 	main._move_go()
 	_check("uzak hedef değişti", int(main.bounty_target() != p0), 1)
@@ -580,7 +581,7 @@ func _stage11() -> void:
 	for s in K.sites:
 		done += int(s["p"] >= 1.0)
 	_check("biten yeni ev", int(done == 8), 1)
-	_check("köy nüfusu", int(K.population() == 28), 1)
+	_check("köy nüfusu", int(K.population() == 30), 1)
 	_check("yeni ev geçilmez", int(main.world.blocked(-11.0 * 32.0, -4.0 * 32.0, 10.0)), 1)
 	# gündüz dolaşsınlar: evin içinden geçen kaç kare var, süre ne kadar
 	main.play_time = floorf(main.play_time / 300.0) * 300.0 + 300.0
@@ -802,12 +803,140 @@ func _stage13() -> void:
 		_check("eski malzeme durur", int(main.inv["wood"]), 300)
 		main._show_news()
 		_check("yenilikler penceresi", int(main.dialog != null), 1)
+		main.choose(main.dialog["opts"][0])
+		_check("yenilikler hemen kapanmaz", int(main.dialog != null), 1)
+		for k in 400:
+			if main.dialog_wait() <= 0.0:
+				break
+			await get_tree().process_frame
+		main.choose(main.dialog["opts"][0])
+		_check("5 saniye sonra kapanır", int(main.dialog == null), 1)
 		main.dialog = null
 	# sesler
 	var eksik := 0
 	for n in ["dolu", "yoruldu", "domuz", "golem_hazir", "kosu", "atil", "vurus_tas3", "olum_domuz", "savur2", "hasar3"]:
 		eksik += int(main.snd.streams.get(n) == null)
 	_check("yeni sesler", eksik, 0)
+
+
+## 1.0.3: ev görevleri, eski kayıt sırası, Ömrüye, hazır zemin ve çözünürlük
+func _stage14() -> void:
+	main.dialog = null
+	main.shop = null
+	main.up["bag"] = 0
+	main.house_lv = 1
+	main.phouse_node.set_level(1)
+	main.qi = 0
+	main.qc = 0.0
+	main.inv["wood"] = 10
+	main._talk_arda()
+	main.dialog = null
+	_check("ev görevi geldi", int(main.cq_kind() == "home"), 1)
+	main.play_time = floorf(main.play_time / main.DAY) * main.DAY + main.DAY + 30.0
+	_check("ilk uyku gündüz olur", int(main.can_sleep()), 1)
+	main.guide = {}
+	main.guide_t = 0.0
+	await _until(func(): return main.guide.has("p"), 60)
+	_check("ok evi gösteriyor", int(main.guide.get("p", Vector2.ZERO) == main.WorldS.DOOR), 1)
+	main.player.position = main.WorldS.DOOR + Vector2(0, 6)
+	main._talk_home()
+	main.choose(main.dialog["opts"][0])
+	await _until(func(): return main.sleep_fx == null, 400)
+	_check("uyuyunca görev bitti", int(main.quest_ready()), 1)
+	main.play_time = floorf(main.play_time / main.DAY) * main.DAY + 30.0
+	main._talk_arda()
+	main.dialog = null
+	_check("sonra gündüz uyunmaz", int(main.can_sleep()), 0)
+	_check("sıra taşta", int(main.cq_kind() == "stone"), 1)
+	main.inv["stone"] = 6
+	main._talk_arda()
+	main.dialog = null
+	_check("sıra ev büyütmede", int(main.cq_kind() == "house"), 1)
+	main.inv["wood"] = 20
+	main.inv["stone"] = 10
+	main.inv["coin"] = maxi(40, int(main.inv["coin"]))
+	_check("ev malzemesi çantaya sığar", int(main.bag_cap() >= int(main.HOUSE_LV[2]["wood"])), 1)
+	main._talk_home()
+	main.choose(main.dialog["opts"][1])
+	_check("ev büyüdü, görev hazır", int(main.house_lv == 2 and main.quest_ready()), 1)
+	main._talk_arda()
+	main.dialog = null
+	_check("sıra balçıkta", int(main.cq_kind() == "slime"), 1)
+	# eski kayıttaki görev sırası
+	main.save_game()
+	var d: Dictionary = main._load()
+	for c in [[0, 0], [1, 2], [2, 4], [10, 12]]:
+		d["rev"] = 102
+		d["qi"] = c[0]
+		main._apply_save(d)
+		_check("eski görev %d" % c[0], main.qi, c[1])
+	main.news = 0
+	# Ömrüye
+	var O = main.koy.omr
+	main.in_dungeon = false
+	main.player.position = Vector2(700, 700)
+	for i in 400:
+		var q := Vector2(500.0 + i * 7.0, 500.0 + fmod(i * 53.0, 900.0))
+		if main.world.biome(floori(q.x / 32.0), floori(q.y / 32.0)) == 4 and not main.world.blocked(q.x, q.y, 14.0):
+			main.player.position = q
+			break
+	main._update_chunks(true, main.player.position)
+	main._snap_cam()
+	main.qi = 5
+	O.mode_t = 0.0
+	var acts := {}
+	for k in 900:
+		await _until(func(): return false, 1)
+		acts[O.act] = true
+		if O.mode == "iz" and acts.has("gozle"):
+			break
+	_check("Ömrüye gözlüyor", int(O.mode == "iz" and acts.has("gozle")), 1)
+	_say("Ömrüye: kip %s, hâl %s, görülen %s, uzaklık %d, kalan %.0f, oyuncu %s, kayık %s, görev %d" % [O.mode, O.act, str(acts.keys()), int(O.position.distance_to(main.player.position)), O.mode_t, str(main.player.position), str(main.player.boat), main.qi])
+	main.player.dir = (O.position - main.player.position).angle()
+	await _until(func(): return O.act == "saklan", 60)
+	acts[O.act] = true
+	O.act = "gozle"
+	O.tree = Vector2.INF
+	O.position = main.player.position + Vector2(60, 0)
+	await _until(func(): return O.act == "kac", 30)
+	_check("yaklaşınca kaçıyor", int(O.act == "kac"), 1)
+	await _until(func(): return O.act != "kac", 200)
+	O.act = "dustu"
+	O.act_t = 3.0
+	_check("düşünce konuşulur", int(main.koy.nearest(O.position, 46.0) == O), 1)
+	main.koy.talk(O)
+	_check("Ömrüye konuştu", int(main.dialog != null), 1)
+	main.dialog = null
+	O.mode_t = 0.0
+	O.act = "gozle"
+	await _until(func(): return O.mode == "koy", 900)
+	_check("Ömrüye köye döndü", int(O.mode == "koy"), 1)
+	# çözünürlük düşüp geri gelsin: ekrandaki yerler değişmemeli
+	main.auto_on = false
+	for g in [1, 0, 2]:
+		main.set_gfx(g)
+		for lv in [0, 2, 1, 0]:
+			main.auto_lv = lv
+			main._apply_auto()
+			await _until(func(): return false, 12)
+			var sp: Vector2 = main.to_screen(main.player.position)
+			var c2: Vector2 = main.get_viewport_rect().size / 2.0
+			if sp.distance_to(c2) > 60.0:
+				_say("HATA çözünürlük %d/%d: oyuncu ekranda yanlış yerde %s" % [g, lv, str(sp)])
+	_check("dünya ana ekranda", int(main.dunya.get_parent() == main), 1)
+	_check("zemin parçaları boyandı", int(main.zemin.used.size() == main.chunks.size()), 1)
+	main.set_gfx(1)
+	# ağaç ve kayalar sıraya konunca eksik kalmasın
+	main.player.position += Vector2(700, 0)
+	await _until(func(): return main.prop_q.is_empty() and main.chunk_jobs.is_empty(), 300)
+	var eksik := 0
+	for k in main.chunks:
+		for i in 64:
+			var t := Vector2i(k.x * 8 + i % 8, k.y * 8 + (i >> 3))
+			var ro: int = main.world.raw_obj(t.x, t.y)
+			if ro != 0 and ro != 5 and not main.world.removed.has(t) and not main.prop_at.has(t):
+				eksik += 1
+	_check("eksik ağaç yok", eksik, 0)
 
 
 func _fish_guide_done() -> bool:

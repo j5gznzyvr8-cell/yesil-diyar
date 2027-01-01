@@ -9,7 +9,7 @@ const TIPS := {
 	"attack": {"t": "Kırmızı düğme: vur. Ağaçtan odun, kayadan taş toplarsın. Çok vurursan yorulursun.", "to": "atk", "d": 14.0},
 	"quest": {"t": "Sol üstte görevin yazar. Sarı ok seni hedefe götürür.", "to": "quest", "d": 8.0},
 	"map": {"t": "Mini haritaya dokun: büyük harita açılır.", "to": "map", "d": 9.0},
-	"bag": {"t": "Çanta: topladığın her şey burada. Dolunca Tolga'dan büyüğünü al.", "to": "bag", "d": 8.0},
+	"bag": {"t": "Çanta: topladığın her şey burada. Dolunca Latif'ten büyüğünü al.", "to": "bag", "d": 8.0},
 	"eat": {"t": "Canın azaldı! Ye düğmesiyle böğürtlen ye.", "to": "eat", "d": 8.0},
 	"night": {"t": "Gece oldu: mor gölgeler çıkar. Akşam evinde uyuyabilirsin.", "to": "", "d": 8.0},
 	"dungeon": {"t": "Bir odaya girince parmaklıklar iner; hepsini yenince açılır. Küpleri kır!", "to": "", "d": 8.0},

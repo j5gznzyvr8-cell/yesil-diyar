@@ -9,6 +9,7 @@ const ChunkS = preload("res://chunk.gd")
 const PropS = preload("res://prop.gd")
 const VPropS = preload("res://vprop.gd")
 const KoyS = preload("res://koy.gd")
+const ZeminS = preload("res://zemin.gd")
 const CD = preload("res://chars.gd")
 const A = preload("res://actors.gd")
 const FxS = preload("res://fx.gd")
@@ -44,7 +45,7 @@ const ETYPES := {
 	"boss": {"hp": 60, "hits": 46.0, "sp": 56.0, "r": 28.0, "atk": 2, "sight": 900.0, "c0": 0, "c1": 0},
 }
 const MAX_HP := 12               # en fazla 6 kalp
-## Çanta: her malzemeden en çok kaç tane taşınır (Tolga'da büyütülür)
+## Çanta: her malzemeden en çok kaç tane taşınır (Latif'te büyütülür)
 const BAG_CAP := [20, 40, 70, 110, 150]
 const BAG_KEYS := ["wood", "stone", "berry", "gel", "fish_sazan", "fish_hamsi", "fish_alabalik", "fish_yayin", "fish_altin", "havuc", "misir", "kabak"]
 # yorulma
@@ -53,9 +54,13 @@ const STA_WORK := 6.0            # ağaç, kaya
 const TIRED_T := 1.5
 const QUESTS := [
 	{"t": "Kışa Hazırlık", "kind": "wood", "goal": 10,
-		"d": "Hoş geldin yolcu! Ben Arda, bu köyün muhtarıyım. Meydanın güneyindeki kulübe artık senin; akşam olunca orada uyuyabilirsin.\nKöyümüz kışa hazırlanıyor. Bana 10 odun getirir misin? Ağaçlara vurarak odun toplayabilirsin."},
+		"d": "Hoş geldin yolcu! Ben Sabri, bu köyün muhtarıyım. Meydanın güneyindeki kulübeyi sana ayırdık, birazdan göstereceğim.\nKöyümüz kışa hazırlanıyor. Bana 10 odun getirir misin? Ağaçlara vurarak odun toplayabilirsin."},
+	{"t": "Yeni Yuvan", "kind": "home", "goal": 1,
+		"d": "Çok yoruldun! Sarı oku izle: kapısında \"Evin\" yazan kulübe artık senin.\nKapıdan gir ve bir güzel uyu. Uyuyunca canın dolar, sabah olur. Sonra yanıma gel."},
 	{"t": "Yıkık Duvar", "kind": "stone", "goal": 6,
 		"d": "Köy duvarı çatladı. Kayalardan 6 taş getir. Tepelerde bolca kaya bulursun."},
+	{"t": "Evini Büyüt", "kind": "house", "goal": 1,
+		"d": "O kulübe sana dar gelir! 20 odun, 10 taş ve 40 altın topla, kapına git ve \"Ev yap\" de.\nBüyüyen evin bahçesi her sabah sana böğürtlen verir."},
 	{"t": "Balçık İstilası", "kind": "slime", "goal": 8,
 		"d": "Balçıklar tarlalarımızı yiyor! Köyün dışında 8 balçık yen."},
 	{"t": "Kayıp Hazine", "kind": "chest", "goal": 1,
@@ -69,9 +74,9 @@ const QUESTS := [
 	{"t": "Kadim Mağara", "kind": "boss", "goal": 1,
 		"d": "Tepelerin eteğinde eski bir mağara var. Derinliklerinde Kadim Muhafız uyuyor; geceleri homurtusu köye kadar geliyor.\nMağaraya gir, taş kapının anahtarını bul ve Muhafız'ı yen. Yanına böğürtlen almayı unutma!"},
 	{"t": "Balıkçı Ruhu", "kind": "fish", "goal": 3,
-		"d": "Biraz dinlenmeyi hak ettin! Tolga'dan bir olta al (Çiftlik sekmesi), su kenarında 3 balık tut.\nŞamandıra batınca hemen Çek!, sonra ibre yeşil bölgeye gelince bir daha Çek!"},
+		"d": "Biraz dinlenmeyi hak ettin! Latif'ten bir olta al (Çiftlik sekmesi), su kenarında 3 balık tut.\nŞamandıra batınca hemen Çek!, sonra ibre yeşil bölgeye gelince bir daha Çek!"},
 	{"t": "Bereketli Toprak", "kind": "harvest", "goal": 6,
-		"d": "Evinin yanındaki tarlayı senin için sürdük. Tolga'dan tohum al, ek ve her gün sula; yağmur yağarsa kendiliğinden sulanır.\nBüyüyünce topla ve 6 ürün hasat et."},
+		"d": "Evinin yanındaki tarlayı senin için sürdük. Latif'ten tohum al, ek ve her gün sula; yağmur yağarsa kendiliğinden sulanır.\nBüyüyünce topla ve 6 ürün hasat et."},
 ]
 ## Çalışma masası tarifleri ("fish" herhangi bir balık demek)
 const RECIPES := [
@@ -95,7 +100,7 @@ const WEAPON_NOTE := ["", "", "Ağaçları 2 kat hızlı keser", "Uzun menzil", 
 const HOUSE_LV := [
 	{},
 	{"name": "Kulübe", "desc": "Küçük ama senin. Sobası ve yatağı var."},
-	{"name": "Ev", "desc": "Taş temelli, bahçeli, sıcacık bir ev.", "wood": 25, "stone": 10, "coin": 40},
+	{"name": "Ev", "desc": "Taş temelli, bahçeli, sıcacık bir ev.", "wood": 20, "stone": 10, "coin": 40},
 	{"name": "Konak", "desc": "İki katlı, bayraklı; köyün en güzel evi!", "wood": 50, "stone": 30, "coin": 120},
 ]
 
@@ -105,6 +110,22 @@ var WNOTE: Array = WEAPON_NOTE
 var state := "loading"           # loading, title, play
 var has_save := false
 var world
+var dunya: Node2D                # oyun dünyasının kökü: tam ekranda doğrudan, tasarrufta küçük görüntüde çizilir
+var dunya_vp: SubViewport
+var dunya_rect: TextureRect
+var dunya_sc := 1.0
+var zemin
+var zemin_pt := -99.0
+var live_mat: ShaderMaterial     # ekrandaki sulu zemin (zemin.gdshader)
+var dry_mat: ShaderMaterial      # ekrandaki susuz zemin (kuru.gdshader)
+var prop_q: Array = []           # henüz görünmeyen parçaların sırada bekleyen ağaç ve kayaları
+var auto_on := true
+var auto_lv := 0                 # FPS düşük kalınca 1-2: çözünürlük ve ışık azalır
+var auto_n := 0
+var auto_t := 0
+var auto_low := 0
+var auto_ok := 0.0
+var auto_need := 60.0
 var terrain_layer: Node2D
 var ysort: Node2D
 var ground_fx
@@ -180,7 +201,7 @@ var sta := 100.0          # güç çubuğu
 var tired := 0.0          # soluklanma süresi
 var sta_wait := 0.0
 var tired_said := false
-var news := false
+var news := 0                  # eski kayıt: 1 → 1.0.3 yenilikleri, 2 → 1.0.2 de
 var refund := 0            # eski kayıttan geri ödenen altın (açılışta söylenir)
 var full_t := 0.0         # "çantan dolu" uyarısını sık sık tekrarlama
 var lantern := false
@@ -250,7 +271,7 @@ var show_fps := false
 var guide_on := true
 var battery := false
 var lang := ""
-const VERSION := "1.0.2"
+const VERSION := "1.0.3"
 const PRIVACY_URL := "https://j5gznzyvr8-cell.github.io/gizlilik.html"
 var gfx := 1                      # 0 Düşük, 1 Orta, 2 Yüksek
 var paused := false
@@ -459,7 +480,7 @@ func _say_full(k: String, at: Vector2) -> void:
 	haptic(20)
 	hud.picked(k)
 	if not tips.done.has("full"):
-		toast("Çantan dolu · Tolga'dan büyüt")
+		toast("Çantan dolu · Latif'ten büyüt")
 		tips.done["full"] = true
 		save_settings()
 
@@ -537,7 +558,7 @@ func _short_craft(i: int) -> void:
 	_short_dialog(give, give, {"l": "Masaya dön", "f": open_bag.bind(true, 1)})
 
 
-## Odun ve taş görevlerinde Arda'nın penceresine eklenen düğme
+## Odun ve taş görevlerinde Sabri'nin penceresine eklenen düğme
 func _mat_opts(kind: String, goal: int) -> Array:
 	if not AD_MAT.has(kind) or not ads_ok():
 		return []
@@ -545,10 +566,10 @@ func _mat_opts(kind: String, goal: int) -> Array:
 	if n <= 0:
 		return []
 	var give := {kind: n}
-	return [{"l": I18N.t("Reklam izle:") + " +" + _list(give), "f": watch_ad.bind(_give.bind(give), I18N.t("Kazandın:") + " " + _list(give), [{"l": "Arda'ya dön", "f": _talk_arda}, {"l": "Kapat"}])}]
+	return [{"l": I18N.t("Reklam izle:") + " +" + _list(give), "f": watch_ad.bind(_give.bind(give), I18N.t("Kazandın:") + " " + _list(give), [{"l": "Sabri'ye dön", "f": _talk_arda}, {"l": "Kapat"}])}]
 
 
-## Tolga'nın günlük hediyesi: gerçek takvimde günde üç kez
+## Latif'in günlük hediyesi: gerçek takvimde günde üç kez
 const GIFT_MAX := 3
 
 
@@ -667,33 +688,42 @@ func _build_scene() -> void:
 	light_tex.width = 128
 	light_tex.height = 128
 
+	live_mat = ShaderMaterial.new()
+	live_mat.shader = load("res://zemin.gdshader")
+	dry_mat = ShaderMaterial.new()
+	dry_mat.shader = load("res://kuru.gdshader")
+	dunya = Node2D.new()
+	add_child(dunya)
+	zemin = ZeminS.new()
+	zemin.mat = shader_mat
+	dunya.add_child(zemin)
 	terrain_layer = Node2D.new()
 	terrain_layer.z_index = -10
-	add_child(terrain_layer)
+	dunya.add_child(terrain_layer)
 	ground_fx = FxS.new()
 	ground_fx.z_index = -5
-	add_child(ground_fx)
+	dunya.add_child(ground_fx)
 	ysort = Node2D.new()
 	ysort.y_sort_enabled = true
 	ysort.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	add_child(ysort)
+	dunya.add_child(ysort)
 	fx = FxS.new()
 	fx.z_index = 20
-	add_child(fx)
+	dunya.add_child(fx)
 	life = LifeS.new()
 	life.main = self
-	add_child(life)
+	dunya.add_child(life)
 	canvas_mod = CanvasModulate.new()
-	add_child(canvas_mod)
+	dunya.add_child(canvas_mod)
 	cam = Camera2D.new()
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 6.0
-	add_child(cam)
+	dunya.add_child(cam)
 	cam.make_current()
 	var gl := CanvasLayer.new()
 	gl.layer = 1
 	gl.follow_viewport_enabled = true
-	add_child(gl)
+	dunya.add_child(gl)
 	glow = LifeS.Glow.new()
 	glow.life = life
 	glow.tex = light_tex
@@ -724,11 +754,11 @@ func _build_scene() -> void:
 			halos.append({"p": Vector2(p["x"], p["y"] - 47.0), "r": 40.0, "c": Color(1, 0.78, 0.45, 0.38)})
 	farm = FarmS.new()
 	farm.main = self
-	add_child(farm)
+	dunya.add_child(farm)
 	farm.setup()
 	fishing = FishS.new()
 	fishing.main = self
-	add_child(fishing)
+	dunya.add_child(fishing)
 	cave_node = CaveS.new()
 	cave_node.position = world.cave
 	ysort.add_child(cave_node)
@@ -776,7 +806,7 @@ func _add_light(pos: Vector2, radius: float, col: Color, energy: float, is_fire:
 	l.color = col
 	l.energy = 0.0
 	l.position = pos
-	add_child(l)
+	dunya.add_child(l)
 	lights.append({"l": l, "e": energy, "fire": is_fire})
 	return l
 
@@ -786,10 +816,12 @@ func _on_resize() -> void:
 	var v := get_viewport_rect().size
 	var z := clampf(minf(v.x, v.y) / 640.0, 1.0, 1.25)
 	cam.zoom = Vector2(z, z)
+	if zemin != null and live_mat != null and is_inside_tree():
+		_apply_scale()
 
 
 func to_screen(p: Vector2) -> Vector2:
-	return get_viewport().get_canvas_transform() * p
+	return dunya.get_viewport().get_canvas_transform() * p
 
 
 # ============================================================ açılış
@@ -800,19 +832,23 @@ func start_play() -> void:
 	cam.reset_smoothing()
 	if not has_save:
 		get_tree().create_timer(0.8).timeout.connect(_talk_arda)
-	elif news:
+	elif news > 0:
 		get_tree().create_timer(0.8).timeout.connect(_show_news)
 
 
 ## Eski kayıtla gelen oyuncuya bu sürümde değişenleri bir kez anlatır
 func _show_news() -> void:
-	if not news or dialog != null or shop != null or in_dungeon:
+	if news == 0 or dialog != null or shop != null or in_dungeon:
 		return
-	news = false
-	var t := I18N.t("• Canavarlar güçlendi, yaban domuzu geldi.\n• Vurdukça yorulursun: çubuk bitince soluklan.\n• Malzemeler artık çantada. Tolga'dan büyütebilirsin.\n• En fazla 6 kalp olur.")
+	var t := ""
+	if news == 2:
+		t = I18N.t("• Canavarlar güçlendi, yaban domuzu geldi.\n• Vurdukça yorulursun: çubuk bitince soluklan.\n• Malzemeler artık çantada. Latif'ten büyütebilirsin.\n• En fazla 6 kalp olur.") + "\n"
+	news = 0
+	t += I18N.t("• Muhtar Sabri'nin yeni ev görevi var.\n• Köye yeni yüzler geldi. Ömrüye'ye dikkat et, seni gözlüyor!\n• Oyun daha akıcı, telefon daha az ısınıyor.")
 	if refund > 0:
 		t += "\n\n" + I18N.t("Fazla kalplerin için %d altın geri verildi." % refund)
 	open_dialog("Yenilikler", t, [{"l": "Tamam"}])
+	dialog["wait"] = 5.0
 	save_game()
 
 
@@ -897,6 +933,8 @@ func _update_sun() -> void:
 	shader_mat.set_shader_parameter("sun_dir", dir)
 	shader_mat.set_shader_parameter("sun_h", maxf(s, 0.35) if s > -0.05 else 0.5)
 	shader_mat.set_shader_parameter("day", dayw * (1.0 - rain * 0.6))
+	live_mat.set_shader_parameter("day", dayw * (1.0 - rain * 0.6))
+	dry_mat.set_shader_parameter("day", dayw * (1.0 - rain * 0.6))
 	shader_mat.set_shader_parameter("cloud_off", Vector2(real_time * 0.004, real_time * 0.0025))
 	shader_mat.set_shader_parameter("cloud_amt", 0.3 + rain * 0.7)
 	shader_mat.set_shader_parameter("wet", wet)
@@ -914,9 +952,38 @@ func _update_sun() -> void:
 		vign_mat.set_shader_parameter("night", n)
 
 
+## Görünen zemin parçalarını boyatır. Saat birden atlayınca (uyku) hepsi yeniden boyanır.
+func _update_zemin() -> void:
+	if in_dungeon:
+		return
+	if absf(play_time - zemin_pt) > 4.0:
+		zemin.all_dirty()
+	zemin_pt = play_time
+	var vs: Vector2 = get_viewport_rect().size / cam.zoom
+	zemin.update(Rect2(cam.get_screen_center_position() - vs / 2.0, vs))
+
+
+## Işığın sırası: yakın olan önce; ateş büyük olduğu için lambalardan önce gelir
+func _light_d(d: Dictionary) -> float:
+	return d["l"].position.distance_to(cam.position) - (260.0 if d["fire"] else 0.0)
+
+
 func _update_lights() -> void:
 	canvas_mod.color = ambient()
+	_update_zemin()
 	var n := clampf(darkness() / 0.6, 0.0, 1.0)
+	# aynı anda en çok bu kadar ışık: en yakındakiler yanar, sınırdaki yavaşça söner.
+	# Uzaktaki lamba ve pencereler parıltı halkasıyla yine ışıklı görünür.
+	var cut := 800.0
+	if not in_dungeon and n > 0.01:
+		var lim: int = maxi(0, [0, 2, 6][gfx] - auto_lv)
+		var ds: Array = []
+		for d in lights:
+			if d["l"] != player_light and not (gfx == 1 and d.get("win", false)):
+				ds.append(_light_d(d))
+		ds.sort()
+		if ds.size() > lim:
+			cut = minf(cut, ds[maxi(lim, 0)])
 	var fl := sin(real_time * 13.0) * 0.08 + sin(real_time * 7.3) * 0.05
 	for d in lights:
 		var l: PointLight2D = d["l"]
@@ -928,6 +995,9 @@ func _update_lights() -> void:
 		l.visible = gfx > 0 and l.energy > 0.01 and (l == player_light or l.position.distance_squared_to(cam.position) < 640000.0)
 		if gfx == 1 and d.get("win", false):
 			l.visible = false
+		if l != player_light and not in_dungeon and l.visible:
+			l.energy *= clampf((cut - _light_d(d)) / 70.0, 0.0, 1.0)
+			l.visible = l.energy > 0.01
 	player_light.position = player.position + Vector2(0, -10)
 	# köy meydanında zaten ışık çok: oyuncunun ışığı kısılır
 	if not in_dungeon:
@@ -961,6 +1031,7 @@ func _update_chunks(all: bool, at = null) -> void:
 		cp = at
 	var c0 := Vector2i(floori((cp.x - vs.x / 2.0) / RCW), floori((cp.y - vs.y / 2.0) / RCW))
 	var c1 := Vector2i(floori((cp.x + vs.x / 2.0) / RCW), floori((cp.y + vs.y / 2.0) / RCW))
+	_pump_props()
 	# biten işler
 	var built := 0
 	for k in chunk_jobs.keys():
@@ -969,14 +1040,16 @@ func _update_chunks(all: bool, at = null) -> void:
 			WorkerThreadPool.wait_for_task_completion(j["id"])
 			chunk_jobs.erase(k)
 			if not chunks.has(k) and k.x >= c0.x - 2 and k.x <= c1.x + 2 and k.y >= c0.y - 2 and k.y <= c1.y + 2:
-				_finish_chunk(k, j["img"])
+				_finish_chunk(k, j["img"], false)
 				built += 1
 	for cy in range(c0.y - 1, c1.y + 2):
 		for cx in range(c0.x - 1, c1.x + 2):
 			var k := Vector2i(cx, cy)
-			if chunks.has(k):
-				continue
 			var visible_now := cx >= c0.x and cx <= c1.x and cy >= c0.y and cy <= c1.y
+			if chunks.has(k):
+				if visible_now and not prop_q.is_empty():
+					_rush_props(k)
+				continue
 			if visible_now or all:
 				var img: Image = null
 				if chunk_jobs.has(k):
@@ -988,7 +1061,7 @@ func _update_chunks(all: bool, at = null) -> void:
 					var job := {"c": k, "img": null}
 					world.chunk_data(job)
 					img = job["img"]
-				_finish_chunk(k, img)
+				_finish_chunk(k, img, true)
 			elif not chunk_jobs.has(k) and chunk_jobs.size() < 4:
 				var job := {"c": k, "img": null}
 				job["id"] = WorkerThreadPool.add_task(Callable(world, "chunk_data").bind(job))
@@ -1035,30 +1108,63 @@ func _make_prop(kind: int, t: Vector2i, v: int):
 	return p
 
 
-func _finish_chunk(k: Vector2i, img: Image) -> void:
+func _finish_chunk(k: Vector2i, img: Image, now: bool) -> void:
 	var c = ChunkS.new()
-	c.build(world, k, shader_mat, img, [0.3, 0.45, 0.6][gfx], sprite_mat)
+	c.build(world, k, live_mat if img.get_meta("su", true) else dry_mat, img, [0.3, 0.45, 0.6][gfx], sprite_mat, zemin)
 	terrain_layer.add_child(c)
 	var plist: Array = []
-	for ty in range(k.y * 8, k.y * 8 + 8):
-		for tx in range(k.x * 8, k.x * 8 + 8):
-			var ro: int = world.raw_obj(tx, ty)
-			if ro == 0 or ro == 5:
-				continue
-			var t := Vector2i(tx, ty)
-			if world.removed.has(t):
-				var ex: float = world.removed[t]
-				if ex < play_time and Vector2(tx * 32 + 16, ty * 32 + 20).distance_to(player.position) > 90.0:
-					world.removed.erase(t)
-					world.obj_hp.erase(t)
-				else:
-					if ro == 1 or ro == 2 or ro == 8:
-						plist.append(_make_prop(9, t, 0))
-					continue
-			var p = _make_prop(ro, t, _variant(ro, tx, ty))
-			plist.append(p)
-			prop_at[t] = p
 	chunks[k] = {"node": c, "props": plist}
+	if now:
+		_chunk_props(k, plist, 0, 64)
+	else:
+		prop_q.append([k, plist, 0])      # henüz görünmüyor: karelere yayılır
+
+
+## Parçanın [from, to) karolarındaki ağaç, kaya ve sandıkları kurar
+func _chunk_props(k: Vector2i, plist: Array, from: int, to: int) -> void:
+	for i in range(from, to):
+		var tx := k.x * 8 + i % 8
+		var ty := k.y * 8 + (i >> 3)
+		var ro: int = world.raw_obj(tx, ty)
+		if ro == 0 or ro == 5:
+			continue
+		var t := Vector2i(tx, ty)
+		if world.removed.has(t):
+			var ex: float = world.removed[t]
+			if ex < play_time and Vector2(tx * 32 + 16, ty * 32 + 20).distance_to(player.position) > 90.0:
+				world.removed.erase(t)
+				world.obj_hp.erase(t)
+			else:
+				if ro == 1 or ro == 2 or ro == 8:
+					plist.append(_make_prop(9, t, 0))
+				continue
+		var p = _make_prop(ro, t, _variant(ro, tx, ty))
+		plist.append(p)
+		prop_at[t] = p
+
+
+func _pump_props() -> void:
+	if prop_q.is_empty():
+		return
+	var q: Array = prop_q[0]
+	var n := int(q[2])
+	if chunks.has(q[0]) and is_same(chunks[q[0]]["props"], q[1]):
+		_chunk_props(q[0], q[1], n, n + 8)
+		q[2] = n + 8
+		if n + 8 < 64:
+			return
+	prop_q.pop_front()
+
+
+## Sıradaki parça beklenmeden görünür oldu: kalanını hemen kur
+func _rush_props(k: Vector2i) -> void:
+	for i in prop_q.size():
+		var q: Array = prop_q[i]
+		if q[0] == k:
+			if is_same(chunks[k]["props"], q[1]):
+				_chunk_props(k, q[1], int(q[2]), 64)
+			prop_q.remove_at(i)
+			return
 
 
 func _unload_chunk(k: Vector2i) -> void:
@@ -1068,6 +1174,7 @@ func _unload_chunk(k: Vector2i) -> void:
 			if prop_at.get(p.tile) == p:
 				prop_at.erase(p.tile)
 			p.queue_free()
+	zemin.drop(rec["node"].slot)
 	rec["node"].queue_free()
 	chunks.erase(k)
 
@@ -1101,6 +1208,8 @@ func _key(k: int) -> void:
 	if sleep_fx != null or trans != null:
 		return
 	if dialog != null:
+		if dialog_wait() > 0.0:
+			return
 		var opts: Array = dialog["opts"]
 		if k >= KEY_1 and k <= KEY_4 and k - KEY_1 < opts.size():
 			choose(opts[k - KEY_1])
@@ -1157,8 +1266,15 @@ func _release_input() -> void:
 	hud.atk_id = -1
 
 
+## Okunmadan kapanmaması gereken pencerede kalan süre (Yenilikler: 5 saniye)
+func dialog_wait() -> float:
+	if dialog == null or not dialog.has("wait"):
+		return 0.0
+	return maxf(0.0, float(dialog["wait"]) - (real_time - float(dialog["t0"])))
+
+
 func choose(o: Dictionary) -> void:
-	if o.get("disabled", false):
+	if o.get("disabled", false) or dialog_wait() > 0.0:
 		return
 	dialog = null
 	if o.has("f"):
@@ -1221,6 +1337,8 @@ func handle_back() -> void:
 		close_shop()
 		return
 	if dialog != null:
+		if dialog_wait() > 0.0:
+			return
 		var opts: Array = dialog["opts"]
 		for o in opts:
 			if not o.has("f"):
@@ -1259,6 +1377,7 @@ func _process(dt: float) -> void:
 	if state == "loading":
 		return
 	_frame_cap()
+	_auto_quality()
 	map.poll(world)
 	if toast_t > 0.0:
 		toast_t -= dt
@@ -1424,7 +1543,7 @@ func _game_step(dt: float) -> void:
 			else:
 				var ea: float = world.elev(ahead.x / TILE, ahead.y / TILE)
 				if ea < WorldS.E_DEEP and not boat_owned:
-					toast("Derin su · Tolga'dan kayık alırsan geçebilirsin")
+					toast("Derin su · Latif'ten kayık alırsan geçebilirsin")
 				elif ea > WorldS.E_MOUNT:
 					toast("Sarp dağ · buradan tırmanılmaz")
 	else:
@@ -1465,7 +1584,7 @@ func _game_step(dt: float) -> void:
 			if p.position.distance_to(gp) < 70.0:
 				qc = 1.0
 				snd.play("gorev", null, -4.0, 0.0)
-				hud.show_banner("HEDEFE ULAŞTIN", "Muhtar Arda'ya dön")
+				hud.show_banner("HEDEFE ULAŞTIN", "Muhtar Sabri'ye dön")
 	_shore_check(dt, b, in_water)
 	ach_t -= dt
 	if ach_t <= 0.0:
@@ -1609,7 +1728,7 @@ func _shore_check(dt: float, b: int, in_water: bool) -> void:
 
 
 func _shore_text() -> String:
-	return "Kayığın ve oltan yok · Tolga'nın dükkânında var" if rod == 0 else "Kayığın yok · Tolga'dan alabilirsin"
+	return "Kayığın ve oltan yok · Latif'in dükkânında var" if rod == 0 else "Kayığın yok · Latif'ten alabilirsin"
 
 
 # ============================================================ düşmanlar
@@ -1680,7 +1799,7 @@ func _try_spawn() -> void:
 		type = "shadow"
 	elif b == 6 and randf() < 0.65:
 		type = "golem"
-	elif (b == 3 or b == 4) and (lvl >= 3 or qi >= 3) and randf() < (0.4 if b == 4 else 0.22):
+	elif (b == 3 or b == 4) and (lvl >= 3 or qi >= 5) and randf() < (0.4 if b == 4 else 0.22):
 		type = "boar"
 	var e = _make_enemy(type, pos)
 	# uzak diyarlar biraz daha çetin, ödülü daha büyük
@@ -2315,7 +2434,7 @@ func interact() -> void:
 		koy.talk(it["v"])
 		return
 	if it["kind"] == "noboat":
-		open_dialog("Kayığın yok", "Derin suya açılmak için kayık (120 altın), balık tutmak için olta (40 altın) gerekiyor. İkisini de Tüccar Tolga satıyor.", [{"l": "Tamam"}])
+		open_dialog("Kayığın yok", "Derin suya açılmak için kayık (120 altın), balık tutmak için olta (40 altın) gerekiyor. İkisini de Tüccar Latif satıyor.", [{"l": "Tamam"}])
 		return
 	if it["kind"] == "home":
 		_talk_home()
@@ -2420,7 +2539,7 @@ func cq() -> Dictionary:
 	return bounty
 
 
-## 100 görevin hepsi bitti mi (10 hikâye + 90 ilan)
+## 100 görevin hepsi bitti mi (12 hikâye + 88 ilan)
 func all_done() -> bool:
 	return qi >= QUESTS.size() and bn >= ProgS.BOUNTY_MAX
 
@@ -2465,7 +2584,7 @@ func _pick_go(s: int) -> void:
 	bounty["p"] = [tp.x, tp.y]
 
 
-## Hedef dağların arasında kalmışsa oyuncu Arda'dan başka yer isteyebilir
+## Hedef dağların arasında kalmışsa oyuncu Sabri'den başka yer isteyebilir
 func _move_go() -> void:
 	if cq_kind() != "go" or quest_ready():
 		return
@@ -2493,6 +2612,7 @@ func q_cur() -> int:
 	match cq_kind():
 		"wood": return int(inv["wood"])
 		"stone": return int(inv["stone"])
+		"house": return int(house_lv >= 2)
 		"boss":
 			if qi < QUESTS.size():
 				return 1 if int(dg["kills"]) >= 1 else 0
@@ -2596,31 +2716,38 @@ func _reward(i: int) -> String:
 			inv["coin"] += 25
 			return "25 altın"
 		1:
+			inv["coin"] += 30
+			return "30 altın"
+		2:
 			bonus += 1
 			return "+1 güç (kalıcı hasar)"
-		2:
+		3:
+			inv["coin"] += 50
+			inv["iksir"] += 1
+			return "50 altın, 1 Şifa İksiri"
+		4:
 			if add_heart():
 				return "+1 kalp"
 			inv["coin"] += 60
 			return "60 altın"
-		3:
+		5:
 			inv["coin"] += 40
 			return "40 altın"
-		4:
+		6:
 			lantern = true
 			return "Fener (geceleri geniş ışık)"
-		5:
+		7:
 			bonus += 1
 			inv["coin"] += 60
 			return "60 altın, +1 güç"
-		6:
+		8:
 			inv["coin"] += 120
 			inv["iksir"] += 1
 			return "120 altın, 1 Şifa İksiri"
-		7:
+		9:
 			inv["coin"] += 150
 			return "150 altın"
-		8:
+		10:
 			inv["coin"] += 60
 			inv["seed_kabak"] += 3
 			return "60 altın, 3 balkabağı tohumu"
@@ -2630,7 +2757,7 @@ func _reward(i: int) -> String:
 
 
 func _talk_arda() -> void:
-	var n := "Muhtar Arda"
+	var n := "Muhtar Sabri"
 	var pal = npcs[0].pal
 	if qi >= QUESTS.size():
 		_talk_bounty(n, pal)
@@ -2665,7 +2792,7 @@ func _talk_arda() -> void:
 		open_dialog(I18N.t(n) + " · " + I18N.t(str(q["t"])), I18N.t(str(q["d"])) + "\n\n" + I18N.t("İlerleme: %d / %d" % [mini(q_cur(), goal), goal]), [{"l": "Tamam"}] + _mat_opts(str(q["kind"]), goal), pal)
 
 
-const ENDING := "Kadim Muhafız yenildi, tarlalar bereketli, köy güvende. Diyarı sen kurtardın!\n\nAma macera burada bitmiyor: köy büyüdükçe yeni işler çıkacak, mağara derinleştikçe yaratıklar güçlenecek. İlan Panosu artık açık; her işin ödülü bir öncekinden büyük. Panodaki 90 ilanı bitiren, diyarın efsanesi olur."
+const ENDING := "Kadim Muhafız yenildi, tarlalar bereketli, köy güvende. Diyarı sen kurtardın!\n\nAma macera burada bitmiyor: köy büyüdükçe yeni işler çıkacak, mağara derinleştikçe yaratıklar güçlenecek. İlan Panosu artık açık; her işin ödülü bir öncekinden büyük. Panodaki 88 ilanı bitiren, diyarın efsanesi olur."
 
 
 const FINALE := "İnanılmaz! Yüz görevin hepsini bitirdin. Köyün şarkılarında artık senin adın geçiyor; Yeşil Diyar'ın efsanesi sensin.\n\nDiyar hâlâ senin: dilediğin kadar gezebilir, avlanabilir, mağaranın derinliklerine inebilir ve kalan başarımları tamamlayabilirsin."
@@ -2779,7 +2906,7 @@ func _update_guide(dt: float) -> void:
 		guide = {}
 		return
 	if quest_ready():
-		guide = {"p": npcs[0].position, "h": 62.0, "hint": "Muhtar Arda'ya dön"}
+		guide = {"p": npcs[0].position, "h": 62.0, "hint": "Muhtar Sabri'ye dön"}
 		return
 	match q["kind"]:
 		"wood":
@@ -2809,6 +2936,18 @@ func _update_guide(dt: float) -> void:
 				guide = {"hint": "Köyden dışarı çık" if player.position.length() < 14.0 * TILE else "Çayırlarda dolaş"}
 		"boss":
 			guide = {"p": world.cave + Vector2(0, 12), "h": 88.0, "hint": ""}
+		"home":
+			guide = {"p": WorldS.DOOR, "h": 40.0, "hint": "Evine git ve uyu"}
+		"house":
+			var nx: Dictionary = HOUSE_LV[2]
+			if int(inv["wood"]) < int(nx["wood"]):
+				_search([1, 2, 8], 40, 74.0, "Ormana git", -1)
+			elif int(inv["stone"]) < int(nx["stone"]):
+				_search([3], 60, 32.0, "Tepelere git", -1)
+			elif int(inv["coin"]) < int(nx["coin"]):
+				guide = {"hint": "Canavar yenip altın topla"}
+			else:
+				guide = {"p": WorldS.DOOR, "h": 40.0, "hint": "Evinin kapısına git"}
 		"fish":
 			if rod <= 0:
 				guide = {"p": npcs[1].position, "h": 62.0, "hint": ""}
@@ -2996,6 +3135,9 @@ func shop_action(a: Dictionary) -> void:
 
 # ============================================================ ev ve uyku
 func can_sleep() -> bool:
+	# ilk uyku bir görev: yeni oyuncu akşamı beklemesin
+	if cq_kind() == "home" and qc < 1.0:
+		return true
 	var h := fposmod(day_f() * 24.0 + 6.0, 24.0)
 	return h >= 17.0 or h < 5.0
 
@@ -3013,7 +3155,7 @@ func _talk_home() -> void:
 		var can: bool = inv["wood"] >= nx["wood"] and inv["stone"] >= nx["stone"] and inv["coin"] >= nx["coin"]
 		opts.append({"l": "%s yap (%d odun, %d taş, %d altın)" % [nx["name"], nx["wood"], nx["stone"], nx["coin"]], "disabled": not can and not ads_ok(), "f": upgrade_house if can else _short_house})
 		if int(nx["wood"]) > bag_cap() or int(nx["stone"]) > bag_cap():
-			text += "\n\n" + I18N.t("Bu kadar malzeme çantana sığmaz. Tolga'dan daha büyüğünü al.")
+			text += "\n\n" + I18N.t("Bu kadar malzeme çantana sığmaz. Latif'ten daha büyüğünü al.")
 	opts.append({"l": "Çalışma masası (yemek, iksir, olta)", "f": open_bag.bind(true, 1)})
 	opts.append({"l": "Kapat"})
 	open_dialog(I18N.t("Evin") + " · " + I18N.t(str(L["name"])), text, opts)
@@ -3044,7 +3186,7 @@ func upgrade_house() -> void:
 
 
 func start_sleep() -> void:
-	sleep_fx = {"t": 0.0, "done": false, "gains": []}
+	sleep_fx = {"t": 0.0, "done": false, "gains": [], "first": cq_kind() == "home"}
 	snd.play("uyku", null, 0.0, 0.0)
 	_release_input()
 	haptic(10)
@@ -3056,8 +3198,9 @@ func _update_sleep(dt: float) -> void:
 		sleep_fx["done"] = true
 		_do_sleep()
 	if sleep_fx["t"] >= 3.3:
+		if not sleep_fx["first"]:
+			set_offer("gecis")
 		sleep_fx = null
-		set_offer("gecis")
 		toast("Günaydın! · Gün %d" % day_num())
 
 
@@ -3065,6 +3208,9 @@ func _do_sleep() -> void:
 	var f := day_f()
 	play_time += ((1.0 - f) + 0.015) * DAY
 	hp = max_hp
+	if cq_kind() == "home":
+		qc = 1.0
+		guide_t = 0.0
 	for e in enemies:
 		e.queue_free()
 	enemies.clear()
@@ -3099,7 +3245,7 @@ func save_game() -> void:
 		rem.append([k.x, k.y, world.removed[k]])
 	var fogz: String = map.fog_text()
 	var sp: Vector2 = world.cave + Vector2(0, 40) if in_dungeon else player.position
-	var d := {"v": 2, "rev": 102, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
+	var d := {"v": 2, "rev": 103, "seed": world.seed_val, "time": play_time, "inv": inv, "hp": hp, "max_hp": max_hp, "bonus": bonus,
 		"weapon": weapon_i, "owned": owned, "up": up, "lantern": lantern, "house": house_lv, "rest": rest_t,
 		"rod": rod, "farm": farm.save_data(), "boat": boat_owned, "koy": koy.save_data() if koy != null else koy_save,
 		"xp": xp, "lvl": lvl, "bn": bn, "bounty": bounty, "stats": stats, "ach": ach.keys(), "gift": gift_day, "giftn": gift_n,
@@ -3187,7 +3333,8 @@ func _apply_save(d: Dictionary) -> void:
 	var sinv: Dictionary = d.get("inv", {})
 	for k in inv:
 		inv[k] = int(sinv.get(k, 0))
-	news = int(d.get("rev", 0)) < 102
+	var rev := int(d.get("rev", 0))
+	news = 2 if rev < 102 else int(rev < 103)
 	max_hp = clampi(int(d.get("max_hp", 4)), 4, MAX_HP)
 	hp = clampi(int(d.get("hp", max_hp)), 1, max_hp)
 	bonus = int(d.get("bonus", 0))
@@ -3242,7 +3389,11 @@ func _apply_save(d: Dictionary) -> void:
 	house_lv = clampi(int(d.get("house", 1)), 1, 3)
 	phouse_node.set_level(house_lv)
 	rest_t = float(d.get("rest", 0.0))
-	qi = clampi(int(d.get("qi", 0)), 0, QUESTS.size())
+	qi = int(d.get("qi", 0))
+	if rev < 103 and qi >= 1:
+		# 1.0.3: araya iki ev görevi girdi; eski oyuncu kaldığı görevden devam eder
+		qi += 1 if qi == 1 else 2
+	qi = clampi(qi, 0, QUESTS.size())
 	qc = float(d.get("qc", 0.0))
 	player.wp = _weapon()
 	player.position = Vector2(float(d.get("x", 16.0)), float(d.get("y", 120.0)))
@@ -3287,7 +3438,7 @@ func _plot_action(i: int) -> void:
 				if int(inv["seed_" + str(c)]) > 0:
 					have_s.append(str(c))
 			if have_s.is_empty():
-				toast("Tohumun yok · Tolga'dan al")
+				toast("Tohumun yok · Latif'ten al")
 				return
 			if have_s.size() == 1:
 				farm.plant(i, have_s[0])
@@ -3348,7 +3499,7 @@ func craft(i: int) -> void:
 		_shop_msg("Üretim evindeki masada yapılır", Color("ffd25e"))
 		return
 	if id == "olta2" and rod < 1:
-		_shop_msg("Önce Tolga'dan olta al", Color("ffd25e"))
+		_shop_msg("Önce Latif'ten olta al", Color("ffd25e"))
 		return
 	if id == "olta2" and rod >= 2:
 		return
@@ -3467,7 +3618,7 @@ func _do_enter() -> void:
 	dungeon = DungeonS.new()
 	dungeon.main = self
 	dungeon.build()
-	add_child(dungeon)
+	dunya.add_child(dungeon)
 	player.position = dungeon.start_pos()
 	player.dir = -PI / 2.0
 	_snap_cam()
@@ -3543,14 +3694,98 @@ func set_gfx(level: int) -> void:
 	save_settings()
 
 
+## Dünyanın çizim çözünürlüğü: Düşük grafikte ve FPS düşük kalınca azalır, yazılar hep keskin kalır
+func _apply_scale() -> void:
+	var sc: float = (0.72 if gfx == 0 else 1.0) * float([1.0, 0.72, 0.6][auto_lv])
+	sc = maxf(sc, 0.58)
+	var full := sc > 0.99
+	if not full:
+		if dunya_vp == null:
+			dunya_vp = SubViewport.new()
+			dunya_vp.disable_3d = true
+			dunya_vp.gui_disable_input = true
+			dunya_vp.size_2d_override_stretch = true
+			dunya_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			add_child(dunya_vp)
+			var cl := CanvasLayer.new()
+			cl.layer = -10
+			add_child(cl)
+			dunya_rect = TextureRect.new()
+			dunya_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			dunya_rect.texture = dunya_vp.get_texture()
+			dunya_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			dunya_rect.stretch_mode = TextureRect.STRETCH_SCALE
+			dunya_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+			cl.add_child(dunya_rect)
+		var v := get_viewport_rect().size
+		var px := Vector2(get_window().size)
+		dunya_vp.size = Vector2i(maxi(64, roundi(px.x * sc)), maxi(64, roundi(px.y * sc)))
+		dunya_vp.size_2d_override = Vector2i(roundi(v.x), roundi(v.y))
+	if dunya_rect != null:
+		dunya_rect.visible = not full
+	dunya_sc = sc
+	var host: Node = self if full else dunya_vp
+	if dunya.get_parent() != host:
+		dunya.get_parent().remove_child(dunya)
+		host.add_child(dunya)
+		if full:
+			move_child(dunya, 0)
+		cam.make_current()
+		cam.reset_smoothing()
+		zemin.all_dirty()
+
+
+## Üç saniyede bir bakar: FPS düşük kalırsa çözünürlüğü biraz azaltır, uzun süre iyiyse geri verir
+func _auto_quality() -> void:
+	var now := Time.get_ticks_msec()
+	var calm: bool = state != "play" or paused or map_open or dialog != null or shop != null or trans != null or sleep_fx != null or (ads != null and ads.showing)
+	if not auto_on or calm or auto_t == 0 or now - auto_t > 6000:
+		auto_t = now
+		auto_n = 0
+		return
+	auto_n += 1
+	if now - auto_t < 3000:
+		return
+	var sec := (now - auto_t) / 1000.0
+	var fps := auto_n / sec
+	auto_t = now
+	auto_n = 0
+	var want := 30.0 if battery else 60.0
+	if fps < want * 0.83:
+		auto_low += 1
+		auto_ok = 0.0
+		if auto_low >= 2 and auto_lv < 2:
+			auto_low = 0
+			auto_lv += 1
+			_apply_auto()
+	else:
+		auto_low = 0
+		auto_ok = auto_ok + sec if fps > want * 0.95 else 0.0
+		if auto_lv > 0 and auto_ok > auto_need:
+			auto_ok = 0.0
+			auto_need = minf(auto_need * 2.0, 600.0)     # sık sık gidip gelmesin
+			auto_lv -= 1
+			_apply_auto()
+
+
+func _apply_auto() -> void:
+	post_rect.visible = gfx == 2 and auto_lv == 0
+	_apply_scale()
+
+
 func apply_gfx() -> void:
 	get_viewport().msaa_2d = Viewport.MSAA_DISABLED
 	if shader_mat == null:
 		return
 	shader_mat.set_shader_parameter("quality", gfx)
+	live_mat.set_shader_parameter("quality", gfx)
+	dry_mat.set_shader_parameter("quality", gfx)
+	zemin.set_res(384 if gfx == 0 else 512)
+	zemin.all_dirty()
+	_apply_scale()
 	fx.mul = [0.4, 0.7, 1.0][gfx]
 	ground_fx.mul = fx.mul
-	post_rect.visible = gfx == 2
+	post_rect.visible = gfx == 2 and auto_lv == 0
 	vign_rect.visible = false
 	for k in chunks:
 		for p in chunks[k]["props"]:
