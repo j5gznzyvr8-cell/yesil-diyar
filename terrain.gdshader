@@ -2,7 +2,9 @@
 // nem (G) ve köy toprağı (B) verisinden; güneşe göre rölyef ışığı, çukurlarda gölge,
 // sığ suda dip ve ışık dalgaları, kıyı köpüğü, rüzgârda dalgalanan çimen ve
 // bulut gölgeleri üretir.
+// Ekranda değil, zemin.gd içinde parça dokusuna bir kez çalışır; hareketli kısımlar zemin.gdshader içinde.
 shader_type canvas_item;
+render_mode unshaded, blend_disabled;
 
 #define DAT(p) texture(TEXTURE, ((p) / 8.0 + 2.5) / 37.0)
 
@@ -49,7 +51,6 @@ void fragment() {
 	float m = d.g;
 	float dirt = d.b;
 	vec2 wp = wpos;
-	float t = TIME;
 	float eR = DAT(lp + vec2(6.0, 0.0)).r;
 	float eL = DAT(lp - vec2(6.0, 0.0)).r;
 	float eD = DAT(lp + vec2(0.0, 6.0)).r;
@@ -75,29 +76,9 @@ void fragment() {
 	vec3 bottom = vec3(0.70, 0.66, 0.46) * (0.88 + n1 * 0.12);
 	vec3 wc = mix(bottom * vec3(0.62, 0.9, 0.88), vec3(0.08, 0.36, 0.56), smoothstep(0.0, 0.45, depth));
 	wc = mix(wc, vec3(0.035, 0.16, 0.34), smoothstep(0.45, 1.0, depth));
-	float wv = 1.0;
-	if (quality > 0 && depth > 0.001) {
-		float w1 = vn(wp / 18.0 + vec2(t * 0.22, t * 0.1));
-		float w2 = w1;
-		if (quality == 2) {
-			vec2 q = wp / 11.0;
-			float c1 = vn(q + vec2(t * 0.35, t * 0.2));
-			float c2 = vn(q * 1.3 - vec2(t * 0.25, -t * 0.3) + 3.7);
-			float caus = pow(1.0 - abs(c1 - c2), 8.0);
-			wc += vec3(0.85, 1.0, 0.95) * caus * 0.3 * (1.0 - smoothstep(0.08, 0.55, depth)) * (0.4 + day * 0.6);
-			w2 = vn(wp / 13.0 - vec2(t * 0.12, t * 0.25) + 9.0);
-		}
-		wv = w1 + w2;
-		wc *= 0.93 + wv * 0.07;
+	if (quality > 0) {
 		wc = mix(wc, sky, 0.2 * smoothstep(0.1, 0.8, depth));
-		wc += vec3(1.0, 0.95, 0.82) * smoothstep(1.5, 1.85, wv) * 0.3 * day;
-		if (quality == 2) {
-			wc += vec3(step(0.986, h12(floor(wp / 3.0) + floor(t * 2.0))) * 0.45 * day * (1.0 - step(0.36, e)));
-		}
 	}
-	float band = smoothstep(0.33, 0.376, e) * (1.0 - smoothstep(0.376, 0.381, e));
-	float lines = quality == 0 ? 0.6 : smoothstep(0.5, 0.95, sin(e * 240.0 - t * 2.2 + n2 * 4.0));
-	wc = mix(wc, vec3(0.86, 0.95, 0.97), band * (0.25 + 0.6 * lines));
 	wc = mix(wc, vec3(0.97, 0.99, 1.0), smoothstep(0.372, 0.379, e) * 0.85);
 
 	// ---- kum (suya yakın kısım ıslak ve koyu)
@@ -112,10 +93,6 @@ void fragment() {
 	float blades = h12(floor(vec2(wp.x / 1.5, wp.y / 3.5)));
 	lc *= 0.9 + n1 * 0.1 + n2 * 0.07 + (blades - 0.5) * 0.08;
 	lc = mix(lc, lc * vec3(1.09, 1.05, 0.84), smoothstep(0.55, 0.8, macro) * 0.55);
-	if (quality > 0) {
-		float ws = sin(dot(wp, vec2(0.012, 0.008)) - t * 1.4 + (quality == 2 ? vn(wp / 60.0) * 3.0 : macro * 3.0));
-		lc *= 1.0 + smoothstep(0.55, 1.0, ws) * 0.06 * day * (1.0 - smoothstep(0.62, 0.68, e));
-	}
 	lc = mix(lc, vec3(0.60, 0.61, 0.43) * (0.92 + n1 * 0.12), smoothstep(0.64, 0.70, e));
 	vec3 rock = vec3(0.56, 0.54, 0.50) * (0.86 + n1 * 0.12 + n2 * 0.08);
 	rock *= 1.0 + sin(e * 240.0 + n2 * 3.0) * 0.045;
@@ -160,5 +137,7 @@ void fragment() {
 		c *= 1.0 - cs * 0.24 * day;
 	}
 	c *= 1.0 - wet * 0.16 * land;
-	COLOR = vec4(c, 1.0);
+	// alfa: suda derinlik, karada çimen oranı (zemin.gdshader okur)
+	float a = e < 0.4 ? clamp((e - 0.22) / 0.36, 0.0, 0.5) : 0.5 + 0.5 * smoothstep(0.42, 0.448, e) * (1.0 - smoothstep(0.62, 0.68, e)) * (1.0 - dk);
+	COLOR = vec4(c, a);
 }

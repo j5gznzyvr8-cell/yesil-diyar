@@ -41,11 +41,11 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 
 ## Neler var
 
-**Hikâye ve görevler:** Muhtar Arda'dan 10 görev (odun, taş, balçık, hazine, gece gölgeleri, taş golemler, keşif, Kadim Mağara, balıkçılık, hasat). Ödüller: altın, kalıcı güç, ekstra kalp, fener. Görev bitince konfetili pankart.
+**Hikâye ve görevler:** Muhtar Sabri'den 12 görev (odun, evinde uyuma, taş, evini büyütme, balçık, hazine, gece gölgeleri, taş golemler, keşif, Kadim Mağara, balıkçılık, hasat). Ödüller: altın, kalıcı güç, ekstra kalp, fener. Görev bitince konfetili pankart.
 
 **Görev yönlendirme:** Hedef ekrandaysa üstünde parlayan işaret, değilse ekran kenarında mesafeli ok; mini haritada ve büyük haritada da görünür. Duraklatma menüsünden açılıp kapanır.
 
-**Tolga'nın Dükkânı:** 6 silah (Savaş Baltası ağaçları 2 kat hızlı keser, Gümüş Mızrak uzun menzilli), 4 geliştirme (Dayanıklılık, Güç, Çeviklik, Mıknatıs), market (can iksiri, böğürtlen, fener, jöle satışı).
+**Latif'in Dükkânı:** 6 silah (Savaş Baltası ağaçları 2 kat hızlı keser, Gümüş Mızrak uzun menzilli), 4 geliştirme (Dayanıklılık, Güç, Çeviklik, Mıknatıs), market (can iksiri, böğürtlen, fener, jöle satışı).
 
 **Kendi evin:** Meydanın güneyindeki kulübe senin. Odun, taş ve altınla Ev'e, sonra iki katlı bayraklı Konak'a geliştir. Akşam 17:00'den sonra uyursan sabah olur, canın dolar; Ev bahçesi her sabah böğürtlen, Konak kira ve hız verir.
 
@@ -58,20 +58,20 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 **Kadim Mağara ve boss (Aşama 4):** Tepelerin eteğinde, köyden 55–100 adım uzakta bir mağara girişi var (haritada keşfedince "Mağara" yazar). İçeride 7 oda: girdiğin odanın parmaklıkları iner, yaratıklar yenilince açılır. Yeni düşman yarasa; diken tuzaklı geçitler; kırılınca altın ya da kalp düşüren küpler; Büyük Anahtar sandığı ve kalp kabı veren hazine. Taş kapının ardında Kadim Muhafız uyur: yumruk darbesi, kaya yağmuru, öfkelenince kristal parçalar ve yarasa çağırma. Yere çıkan kırmızı çemberler saldırının nereye ineceğini gösterir. Yenince +1 kalp, +1 güç, 60 altın ve dışarı ışınlanma kapısı. Mağaranın kendi müziği, boss müziği ve damlama sesleri var; içeride mini harita gezdiğin koridorları çizer.
 
 **Balık, tarla ve üretim (Aşama 5):**
-- *Balık tutma:* Tolga'dan olta al (dükkânda yeni Çiftlik sekmesi). Su kenarında düğme "Balık tut" olur. Şamandıra batınca Çek!, sonra ibre yeşil bölgedeyken Çek!. 5 tür: Sazan, Hamsi (derin su), Alabalık (gündüz), Yayın Balığı (gece), Altın Balık (nadir, yağmurda daha sık). Yürürsen ya da vurulursan olta toplanır.
+- *Balık tutma:* Latif'ten olta al (dükkânda yeni Çiftlik sekmesi). Su kenarında düğme "Balık tut" olur. Şamandıra batınca Çek!, sonra ibre yeşil bölgedeyken Çek!. 5 tür: Sazan, Hamsi (derin su), Alabalık (gündüz), Yayın Balığı (gece), Altın Balık (nadir, yağmurda daha sık). Yürürsen ya da vurulursan olta toplanır.
 - *Tarla:* Evinin sağında 6 karo. Havuç (2 gün), Mısır (3 gün), Balkabağı (4 gün). Her gün sula; yağmur kendiliğinden sular. Olgunlaşınca üstünde yıldız çıkar, Topla.
 - *Çanta ve çalışma masası:* Sağ alttaki çanta düğmesi (klavyede B) eşyaları gösterir; yemekler oradan yenir. Evine gidip "Çalışma masası"nı seçince tarifler açılır: Şifa İksiri, Izgara Balık, Sebze Çorbası (hız), Kabak Turtası (2 dk +2 hasar), Usta Olta (yeşil bölge geniş).
-- Balık ve hasat Tolga'ya satılır.
+- Balık ve hasat Latif'e satılır.
 
 **Simge, açılış ekranı ve öğretici (Aşama 6):** Telefonda yeni uygulama simgesi (Android'de uyarlanabilir simge) ve açılış görseli. Yeni oyunculara ilk dakikalarda sırayla ipucu balonları çıkar (yürü, yeşil düğme, vur, görev, harita, çanta); mağara, boss, gece, olta ve tohum için de birer kez ipucu gelir. Balona dokununca kapanır. Sürüm 1.0. Gizlilik metni `GIZLILIK.md`.
 
-**Kayık:** Tolga'nın Çiftlik sekmesinden 120 altına alınır. Suya doğru yürüyünce karakter kendiliğinden kayığa biner, derin sulara açılabilir; karaya çıkınca iner. Kayıktayken daha hızlı gidilir ve balık tutulabilir. Derin suya, dağa ya da dünyanın kenarına dayanınca kısa bir uyarı çıkar; karakter bir engele taşıp takılırsa kendiliğinden kurtulur.
+**Kayık:** Latif'in Çiftlik sekmesinden 120 altına alınır. Suya doğru yürüyünce karakter kendiliğinden kayığa biner, derin sulara açılabilir; karaya çıkınca iner. Kayıktayken daha hızlı gidilir ve balık tutulabilir. Derin suya, dağa ya da dünyanın kenarına dayanınca kısa bir uyarı çıkar; karakter bir engele taşıp takılırsa kendiliğinden kurtulur.
 
 **Sürüm 1.1 (Aşama 7):**
 - *İngilizce:* Duraklatma → Ayarlar'da ve açılış ekranının sağ üstünde Türkçe / English seçimi. İlk açılışta telefonun diline göre seçilir.
 - *Seviye ve XP:* Düşman, sandık, balık, hasat ve üretim XP verir. 60 seviye var; her seviye hasarı biraz artırır, her 5 seviyede +1 kalp. Seviye çubuğu saatin altında.
 - *100 görev:* 10 hikâye görevi + 90 ilan. 100. görev büyük final: Kadim Muhafız'ı son kez yen; ardından bitiş yazısı ve oyun istatistikleri gelir, oyun serbest oyun olarak sürer ("Yaşayan Efsane" başarımı).
-- *İlan Panosu (hikâyeden sonra):* 10 görev bitince Muhtar Arda'nın panosu açılır. 90 ilan: avlanma, odun/taş, balık, hasat, uzak yere gitme, seçkin düşman ve mağara bossu. Her ilan bir öncekinden zor ve daha çok ödüllü; her 3 ilanda köy seviyesi artar, ödüller %10 büyür.
+- *İlan Panosu (hikâyeden sonra):* 12 görev bitince Muhtar Sabri'nin panosu açılır. 88 ilan: avlanma, odun/taş, balık, hasat, uzak yere gitme, seçkin düşman ve mağara bossu. Her ilan bir öncekinden zor ve daha çok ödüllü; her 3 ilanda köy seviyesi artar, ödüller %10 büyür.
 - *Mağara katları:* Muhafız her yenildiğinde mağara bir kat derinleşir; düşmanlar ve boss güçlenir, ödüller (kalp, güç, altın) büyür.
 - *Seçkin düşmanlar:* 6. seviyeden sonra altın parıltılı, 3 kat canlı, 3 kat altın veren düşmanlar çıkar. Düşmanlar oyuncunun seviyesiyle birlikte güçlenir.
 - *Başarımlar:* 25 başarım (Duraklatma → Başarımlar). Her biri açılınca bildirim ve 25 altın.
@@ -93,14 +93,14 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 
 **Sürüm 1.2.2 (deneme):**
 - *Kayıt güvenliği:* Kayıt önce ayrı dosyaya yazılır, önceki kayıt yedek olarak durur. Telefon kayıt sırasında kapansa bile dünya silinmez.
-- *Görevler:* İlan döneminde Muhtar Arda'nın üstündeki işaret yeniden görünür. "Uzak Diyar" ilanında hedefe ulaşılamıyorsa Arda'dan başka yer istenebilir.
+- *Görevler:* İlan döneminde Muhtar Sabri'nin üstündeki işaret yeniden görünür. "Uzak Diyar" ilanında hedefe ulaşılamıyorsa Sabri'den başka yer istenebilir.
 - *Isınma ve akıcılık:* Duran ağaç ve kayalar artık her karede çalışmaz; yol arama yalnızca yer değişince yapılır; ekranda olmayan yaratık ve eşyalar çizilmez; müzikler baştan yüklenir; kayıt daha seyrek ve hafif yapılır.
 
 **Sürüm 1.2.1:** Dağ eteğinde oyuncunun kilitlenmesi düzeltildi (dağ karosunda yürüme hızı 0'dı). Kayalık kenarında kayarak ilerler, dar yarıklardan kendiliğinden çıkar.
 
 **Sürüm 1.2:**
 - *Godot 4.7.2:* Google Play'in istediği Android 16 (API 36) hedefi ve reklam eklentisi için motor yükseltildi. Android'de en az Android 7, iPhone'da en az iOS 15 gerekir.
-- *Ödüllü reklamlar (AdMob):* Yalnızca oyuncu isterse. Bayılınca düşen altını geri alma, ilan ödülünü ikiye katlama, Tolga'nın Market sekmesinde günde bir hediye. İnternet yoksa düğmeler görünmez.
+- *Ödüllü reklamlar (AdMob):* Yalnızca oyuncu isterse. Bayılınca düşen altını geri alma, ilan ödülünü ikiye katlama, Latif'in Market sekmesinde günde bir hediye. İnternet yoksa düğmeler görünmez.
 - *Test / gerçek reklam:* `ads.gd` içindeki `TEST_ADS := true` oldukça Google'ın test reklamları gösterilir. Mağazada yayına çıkarken `false` yapılır.
 - Reklam eklentisi (`addons/admob`) depoda durmaz; GitHub derlemesi sabit bir sürümü indirip denetler.
 
@@ -129,3 +129,9 @@ Bir hata çıkarsa Godot'nun altındaki **Hata Ayıklayıcı (Debugger)** sekmes
 - `sound.gd` ses sistemi, `sfx_*.ogg` / `amb_*.ogg` / `mus_*.ogg` sesler
 - `life.gd` kuşlar, balıklar, böcekler · `map.gd` harita
 - `sprite/shadow/post/vignette/map.gdshader` gölgelendiriciler
+
+**1.0.3**
+- *Hazır zemin (`zemin.gd`):* Her arazi parçası bir kez dokuya boyanır (`terrain.gdshader`), ekranda doku gösterilir (`zemin.gdshader` sulu, `kuru.gdshader` susuz parça). Güneş değiştikçe parçalar sırayla tazelenir.
+- *Otomatik kalite:* FPS uzun süre düşük kalırsa dünyanın çözünürlüğü ve gece ışığı azalır, düzelince geri gelir. Düşük grafik de dünyayı daha küçük çözünürlükte çizer; yazılar keskin kalır.
+- *Ömrüye (`omruye.gd`):* Ara ara oyuncuyu ağaç arkasından gözler, bakınca saklanır, yaklaşınca kaçar.
+- *Köylüler:* Muhtar Sabri, tüccar Latif, Tarık, Tahir, Tevfik.

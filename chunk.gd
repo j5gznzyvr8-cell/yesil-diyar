@@ -12,15 +12,17 @@ const N := 37
 var world
 var cpos := Vector2i.ZERO
 var tex: ImageTexture
+var slot                      # boyanmış zemin dokusu (zemin.gd)
 
 
-func build(w, c: Vector2i, mat: ShaderMaterial, img: Image, density: float, det_mat: Material) -> void:
+func build(w, c: Vector2i, mat: ShaderMaterial, img: Image, density: float, det_mat: Material, zemin) -> void:
 	world = w
 	cpos = c
 	position = Vector2(c.x * RCW, c.y * RCW)
 	material = mat
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	tex = ImageTexture.create_from_image(img)
+	slot = zemin.take(position, tex)
 	var det := Details.new()
 	det.world = w
 	det.cpos = c
@@ -32,7 +34,7 @@ func build(w, c: Vector2i, mat: ShaderMaterial, img: Image, density: float, det_
 
 
 func _draw() -> void:
-	draw_texture_rect(tex, Rect2(0, 0, RCW, RCW), false)
+	draw_texture_rect(slot.vp.get_texture(), Rect2(0, 0, RCW, RCW), false)
 
 
 class Details:

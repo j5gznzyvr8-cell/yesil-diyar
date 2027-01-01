@@ -16,6 +16,7 @@ var blades: Node2D
 var shadow
 var mat_sprite: Material
 var mat_shadow: Material
+var sign_n: Node2D
 
 
 func _ready() -> void:
@@ -31,6 +32,11 @@ func _ready() -> void:
 		blades.position = Vector2(0, -94)
 		blades.material = mat_sprite if BK.tex() != null else null
 		add_child(blades)
+	if kind == "phouse":
+		sign_n = HomeSign.new()
+		sign_n.z_index = 1
+		add_child(sign_n)
+		_place_sign()
 	set_process(kind == "mill" or kind == "fire" or kind == "house" or kind == "lamp" or kind == "phouse")
 
 
@@ -44,8 +50,34 @@ func key() -> String:
 func set_level(lv: int) -> void:
 	idx = lv
 	queue_redraw()
+	_place_sign()
 	if shadow != null:
 		shadow.queue_redraw()
+
+
+## "Evin" yazan tabela kapının üstünde asılı durur
+func _place_sign() -> void:
+	if sign_n != null:
+		sign_n.position = [Vector2(34, -44), Vector2(34, -44), Vector2(48, -47), Vector2(48, -44)][clampi(idx, 0, 3)]
+
+
+class HomeSign:
+	extends Node2D
+	const I18N = preload("res://i18n.gd")
+	var shown := ""
+
+	func _process(_dt: float) -> void:
+		if I18N.t("Evin") != shown:
+			queue_redraw()      # dil değişti
+
+	func _draw() -> void:
+		shown = I18N.t("Evin")
+		var f := ThemeDB.fallback_font
+		var w := f.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 10.0
+		for s in [-1.0, 1.0]:
+			draw_line(Vector2(s * w * 0.3, -11), Vector2(s * w * 0.3, -6), Color("3a2a1a"), 1.2)
+		DU.shapes(self, [["r", -w / 2.0, -7, w, 13, 3, Color("d9a45c")]], 2.0, Color("2b1a0e"))
+		draw_string(f, Vector2(-w / 2.0, 3.2), shown, HORIZONTAL_ALIGNMENT_CENTER, w, 10, Color("3a200c"))
 
 
 func _process(dt: float) -> void:

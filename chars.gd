@@ -28,6 +28,7 @@ static func make_pal(d: Dictionary) -> Dictionary:
 	p["hat"] = Color(d["hat"]) if d.has("hat") else null
 	p["stache"] = d.get("stache", false)
 	p["beard"] = d.get("beard", false)
+	p["crazy"] = d.get("crazy", false)   # Ömrüye: dik örgüler, etek, şaşkın gözler
 	return p
 
 
@@ -102,6 +103,17 @@ static func draw(ci: CanvasItem, base: Transform2D, o: Dictionary) -> void:
 		L.append(["r", 0.7, -10 + l2, 4.5, 10, 2, C["pants"]])
 		L.append(["r", -5.6, -3.8 + l1, 5.2, 3.8, 1.6, C["boots"]])
 		L.append(["r", 0.4, -3.8 + l2, 5.2, 3.8, 1.6, C["boots"]])
+	var crazy: bool = C["crazy"]
+	if crazy:
+		var pg := sin(rt * 6.0) * 0.12 + mv * sin(walk) * 0.25
+		if view == 1:
+			L.append(["e", -11.5, -31 + by, 6.4, 3.3, 0.45 + pg, C["hair"]])
+			L.append(["c", -7.6, -32 + by, 2.0, Color("ffd34d")])
+		else:
+			for s in [-1.0, 1.0]:
+				L.append(["e", s * 12.2, -33 + by, 6.2, 3.3, -s * (0.5 + pg), C["hair"]])
+				L.append(["c", s * 8.2, -31.5 + by, 2.0, Color("ffd34d")])
+		L.append(["p", DU.v2([-6.5, -11 + by, 6.5, -11 + by, 9.5, -4.5, -9.5, -4.5]), C["shirtD"]])
 	var hand := Vector2.INF
 	var w_ang := 0.0
 	var wp = o.get("weapon", null)
@@ -160,7 +172,13 @@ static func draw(ci: CanvasItem, base: Transform2D, o: Dictionary) -> void:
 	var eye := Color("2a2230")
 	if view == 0:
 		for s in [-1.0, 1.0]:
-			if blink:
+			if crazy and not blink:
+				# biri büyük biri küçük, fıldır fıldır gözler
+				var big := 3.0 if s > 0.0 else 2.4
+				DU.fc(ci, s * 3.3, ey, big + 0.5, eye)
+				DU.fc(ci, s * 3.3, ey, big, Color.WHITE)
+				DU.fc(ci, s * 3.3 + cos(rt * 3.1 * s) * 0.9, ey + sin(rt * 2.3) * 0.8, 1.15, eye)
+			elif blink:
 				DU.frr(ci, s * 3 - 1.4, ey - 0.3, 2.8, 1, 0.5, eye)
 			else:
 				DU.fe(ci, s * 3, ey, 1.3, 1.9, eye)

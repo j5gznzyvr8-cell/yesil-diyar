@@ -351,13 +351,17 @@ func search(q: Dictionary) -> void:
 func chunk_data(job: Dictionary) -> void:
 	var c: Vector2i = job["c"]
 	var img := Image.create(37, 37, false, Image.FORMAT_RGBF)
+	var su := false      # parçada su var mı (yoksa su hesabı hiç yapılmaz)
 	var px := c.x * 256.0
 	var py := c.y * 256.0
 	for j in 37:
 		for i in 37:
 			var wx := px + (i - 2) * 8.0
 			var wy := py + (j - 2) * 8.0
-			img.set_pixel(i, j, Color(elev(wx / 32.0, wy / 32.0), moist(wx / 32.0, wy / 32.0), dirt(wx, wy)))
+			var e := elev(wx / 32.0, wy / 32.0)
+			su = su or e < 0.39
+			img.set_pixel(i, j, Color(e, moist(wx / 32.0, wy / 32.0), dirt(wx, wy)))
+	img.set_meta("su", su)
 	job["img"] = img
 
 
