@@ -1,0 +1,4 @@
+OLCUM ESKI g0-koy 138.2 | g0-gece 140.5 | g0-orman 147.3 | g1-koy 154.1 | g1-gece 224.3 | g1-orman 164.2 | g2-koy 197.6 | g2-gece 281.6 | g2-orman 203.4
+OLCUM YENI g0-koy 81.1 | g0-gece 83.0 | g0-orman 83.9 | g1-koy 91.8 | g1-gece 147.0 | g1-orman 98.9 | g2-koy 122.0 | g2-gece 198.5 | g2-orman 130.2 | oto1-orman 92.7 | oto2-orman 82.2
+OLCUM ESKI g0-koy 137.1 | g0-gece 141.5 | g0-orman 148.3 | g1-koy 153.6 | g1-gece 225.1 | g1-orman 165.5 | g2-koy 196.8 | g2-gece 281.2 | g2-orman 206.1
+OLCUM YENI g0-koy 81.1 | g0-gece 84.1 | g0-orman 83.8 | g1-koy 93.5 | g1-gece 147.7 | g1-orman 100.9 | g2-koy 124.4 | g2-gece 200.6 | g2-orman 133.8 | oto1-orman 96.0 | oto2-orman 88.3

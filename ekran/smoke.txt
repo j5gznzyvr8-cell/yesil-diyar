@@ -1,0 +1,183 @@
+ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
+   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:97)
+WARNING: All audio drivers failed, falling back to the dummy driver.
+     at: initialize (servers/audio/audio_server.cpp:258)
+
+SMOKE: 2 kalple başlar: tamam
+SMOKE: grafik kademeleri denendi
+SMOKE: tarla etkileşimi: { "kind": "plot", "i": 0, "label": "Ek" }
+SMOKE: hasat: havuç 2, mısır 2, kabak 1
+SMOKE: balık tutuldu: 1
+SMOKE: aşama 5 denendi (olta 2, altın 1899)
+SMOKE: kayık: true, suda: true
+SMOKE: giriş etkileşimi: { "kind": "cave", "label": "Gir" }
+SMOKE: zindan: true
+SMOKE: oda 1 temizlendi: true
+SMOKE: oda 2 temizlendi: true
+SMOKE: oda 3 temizlendi: true
+SMOKE: oda 4 temizlendi: true
+SMOKE: anahtar true, kapı true
+SMOKE: boss uyandı: true
+SMOKE: yumruk ve kaya yağmuru denendi
+SMOKE: muhafız erken öfkelenmez: tamam
+SMOKE: öfke evresi ve yarasalar: true
+SMOKE: kristal parçalar denendi
+SMOKE: muhafız koştu: true, durdu: true
+SMOKE: üçüncü evre: true
+SMOKE: boss yenildi: true
+SMOKE: portal etkileşimi: { "kind": "dg_exit", "label": "Işınlan" }
+SMOKE: dışarı çıkıldı: true
+SMOKE: seviye: 11
+SMOKE: ilan: İlan: Uzak Diyar (go)
+SMOKE: ilan: İlan: Kış Hazırlığı (wood)
+SMOKE: ilan: İlan: Seçkin Yaratıklar (elite)
+SMOKE: köy seviyesi 2, ilan 3
+SMOKE: son ilan: İlan: Diyarın Efsanesi
+SMOKE: hepsi bitti: true, görev 100/100
+SMOKE: başarım: 8
+SMOKE: menüler, dil ve pil denendi
+SMOKE: bayılınca altın geri geldi: tamam
+SMOKE: ilan ödülü ikiye katlandı: tamam
+SMOKE: günlük hediye altını: tamam
+SMOKE: günlük hediye iksiri: tamam
+SMOKE: hediyeden iki tane kaldı: tamam
+SMOKE: günde üçten fazla hediye yok: tamam
+SMOKE: altın yetmeyince pencere: tamam
+SMOKE: eksik altın tamamlandı: tamam
+SMOKE: eksik odun tamamlandı: tamam
+SMOKE: eksik taş tamamlandı: tamam
+SMOKE: ev reklamdan sonra yükseldi: tamam
+SMOKE: eksik üretim malzemesi tamamlandı: tamam
+SMOKE: görev odunu: tamam
+SMOKE: görev altını ikiye katlandı: tamam
+SMOKE: mağara iksiri: tamam
+SMOKE: boss ganimeti penceresi: tamam
+SMOKE: boss altını ikiye katlandı: tamam
+SMOKE: ödüllü geçiş yüklendi: tamam
+SMOKE: 5 dakika dolmadan çıkmaz: tamam
+SMOKE: Geç deyince reklam açılmaz: tamam
+SMOKE: ödüllü geçiş altını: tamam
+SMOKE: dağ eteğinde 6 nokta denendi
+SMOKE: dağ eteğinde takılma yok: tamam
+SMOKE: durağan nesne: 108, kapatılan iş kare başına en az 56 mikrosaniye
+SMOKE: sahnede ağaç ve kaya var: tamam
+SMOKE: ağaç ve kayalar boşta: tamam
+SMOKE: eski ağaç kaydı silindi: tamam
+SMOKE: yeni ağaç kaydı duruyor: tamam
+SMOKE: analog yerinde duruyor: tamam
+SMOKE: analog tam hızda: tamam
+SMOKE: bozuk kayıt yedekten açıldı: tamam
+SMOKE: kayıt yeniden sağlam: tamam
+SMOKE: uzak ilan: go
+SMOKE: Sabri'nin işareti ilanda görünüyor: tamam
+SMOKE: uzak hedef değişti: tamam
+SMOKE: yol araması bitti: tamam
+SMOKE: dururken yeniden arama yok: tamam
+SMOKE: inşaata yardım: tamam
+SMOKE: usta çalışıyor: tamam
+SMOKE: usta yürüdü: 0
+SMOKE: biten yeni ev: tamam
+SMOKE: köy nüfusu: tamam
+SMOKE: yeni ev geçilmez: tamam
+SMOKE: köylüler: ev içinde görülen 22, düz geçen 146 (1560 örnek)
+SMOKE: köy canlandırma: kare başına 149 mikrosaniye
+SMOKE: köy kaydı: tamam
+SMOKE: kıyı fark edildi: tamam
+SMOKE: kayık yok uyarısı: tamam
+SMOKE: dükkânda kare hızı düşmüyor: tamam
+SMOKE: duyuru sayısı 33, en geniş satır 315 / 360
+SMOKE: duyuru yazıları bulundu: tamam
+SMOKE: yazılar ekrana sığıyor: tamam
+SMOKE: yağmur görünüyor: tamam
+SMOKE: yağmur bitince gizleniyor: tamam
+SMOKE: dükkân kartı açık: tamam
+SMOKE: dükkân sekmesi değişti: tamam
+SMOKE: dükkân kartı kapandı: tamam
+SMOKE: menü açılırken tam hız: tamam
+SMOKE: duraklatma düğmeleri: tamam
+SMOKE: ayarlar sayfası: tamam
+SMOKE: menüde beklerken 30: tamam
+SMOKE: çantaya sığan: tamam
+SMOKE: çanta sınırı: tamam
+SMOKE: dolu çantaya girmez: tamam
+SMOKE: fazlalık silinmez: tamam
+SMOKE: altıncı kalp: tamam
+SMOKE: yedinci kalp yok: tamam
+SMOKE: en çok 6 kalp: tamam
+SMOKE: slime, silah 0: 4 vuruş (can 80, hasar 21)
+SMOKE: slime, silah 1: 4 vuruş (can 82, hasar 22)
+SMOKE: slime, silah 2: 4 vuruş (can 82, hasar 23)
+SMOKE: slime, silah 3: 4 vuruş (can 82, hasar 22)
+SMOKE: slime, silah 4: 4 vuruş (can 86, hasar 24)
+SMOKE: slime, silah 5: 4 vuruş (can 89, hasar 26)
+SMOKE: shadow, silah 0: 5 vuruş (can 104, hasar 21)
+SMOKE: shadow, silah 1: 5 vuruş (can 106, hasar 22)
+SMOKE: shadow, silah 2: 5 vuruş (can 106, hasar 23)
+SMOKE: shadow, silah 3: 5 vuruş (can 106, hasar 22)
+SMOKE: shadow, silah 4: 5 vuruş (can 111, hasar 24)
+SMOKE: shadow, silah 5: 5 vuruş (can 115, hasar 26)
+SMOKE: bat, silah 0: 3 vuruş (can 57, hasar 21)
+SMOKE: bat, silah 1: 3 vuruş (can 58, hasar 22)
+SMOKE: bat, silah 2: 3 vuruş (can 58, hasar 23)
+SMOKE: bat, silah 3: 3 vuruş (can 58, hasar 22)
+SMOKE: bat, silah 4: 3 vuruş (can 61, hasar 24)
+SMOKE: bat, silah 5: 3 vuruş (can 63, hasar 26)
+SMOKE: boar, silah 0: 8 vuruş (can 150, hasar 21)
+SMOKE: boar, silah 1: 7 vuruş (can 154, hasar 22)
+SMOKE: boar, silah 2: 7 vuruş (can 155, hasar 23)
+SMOKE: boar, silah 3: 7 vuruş (can 154, hasar 22)
+SMOKE: boar, silah 4: 7 vuruş (can 161, hasar 24)
+SMOKE: boar, silah 5: 7 vuruş (can 167, hasar 26)
+SMOKE: golem, silah 0: 11 vuruş (can 211, hasar 21)
+SMOKE: golem, silah 1: 10 vuruş (can 217, hasar 22)
+SMOKE: golem, silah 2: 10 vuruş (can 217, hasar 23)
+SMOKE: golem, silah 3: 10 vuruş (can 217, hasar 22)
+SMOKE: golem, silah 4: 10 vuruş (can 226, hasar 24)
+SMOKE: golem, silah 5: 9 vuruş (can 234, hasar 26)
+SMOKE: muhafız: 46 vuruş
+SMOKE: basılı tutunca 8 vuruşta yoruldu
+SMOKE: yorulma sayısı: tamam
+SMOKE: yorulunca bırakır: tamam
+SMOKE: soluklandı: tamam
+SMOKE: slime özel saldırısı: tamam
+SMOKE: shadow özel saldırısı: tamam
+SMOKE: bat özel saldırısı: tamam
+SMOKE: boar özel saldırısı: tamam
+SMOKE: golem özel saldırısı: tamam
+SMOKE: kayıt okundu: tamam
+SMOKE: eski kayıt kalbi: tamam
+SMOKE: kalp parası geri: tamam
+SMOKE: eski malzeme durur: tamam
+SMOKE: yenilikler penceresi: tamam
+SMOKE: yenilikler hemen kapanmaz: tamam
+SMOKE: 5 saniye sonra kapanır: tamam
+SMOKE: yeni sesler: tamam
+SMOKE: ev görevi geldi: tamam
+SMOKE: ilk uyku gündüz olur: tamam
+SMOKE: ok evi gösteriyor: tamam
+SMOKE: uyuyunca görev bitti: tamam
+SMOKE: sonra gündüz uyunmaz: tamam
+SMOKE: sıra taşta: tamam
+SMOKE: sıra ev büyütmede: tamam
+SMOKE: ev malzemesi çantaya sığar: tamam
+SMOKE: ev büyüdü, görev hazır: tamam
+SMOKE: sıra balçıkta: tamam
+SMOKE: eski görev 0: tamam
+SMOKE: eski görev 1: tamam
+SMOKE: eski görev 2: tamam
+SMOKE: eski görev 10: tamam
+SMOKE: Ömrüye gözlüyor: tamam
+SMOKE: Ömrüye: kip iz, hâl gozle, görülen ["kos", "gozle"], uzaklık 190, kalan 52, oyuncu (906.0, 874.0), kayık false, görev 5
+SMOKE: yaklaşınca kaçıyor: tamam
+SMOKE: düşünce konuşulur: tamam
+SMOKE: Ömrüye konuştu: tamam
+SMOKE: Ömrüye köye döndü: tamam
+SMOKE: dünya ana ekranda: tamam
+SMOKE: zemin parçaları boyandı: tamam
+SMOKE: eksik ağaç yok: tamam
+SMOKE OK
+::notice title=Otomatik deneme::2 kalple başlar: tamam%0Agrafik kademeleri denendi%0Atarla etkileşimi: { "kind": "plot", "i": 0, "label": "Ek" }%0Ahasat: havuç 2, mısır 2, kabak 1%0Abalık tutuldu: 1%0Aaşama 5 denendi (olta 2, altın 1899)%0Akayık: true, suda: true%0Agiriş etkileşimi: { "kind": "cave", "label": "Gir" }%0Azindan: true%0Aoda 1 temizlendi: true%0Aoda 2 temizlendi: true%0Aoda 3 temizlendi: true%0Aoda 4 temizlendi: true%0Aanahtar true, kapı true%0Aboss uyandı: true%0Ayumruk ve kaya yağmuru denendi%0Amuhafız erken öfkelenmez: tamam%0Aöfke evresi ve yarasalar: true%0Akristal parçalar denendi%0Amuhafız koştu: true, durdu: true%0Aüçüncü evre: true%0Aboss yenildi: true%0Aportal etkileşimi: { "kind": "dg_exit", "label": "Işınlan" }%0Adışarı çıkıldı: true%0Aseviye: 11%0Ailan: İlan: Uzak Diyar (go)%0Ailan: İlan: Kış Hazırlığı (wood)%0Ailan: İlan: Seçkin Yaratıklar (elite)%0Aköy seviyesi 2, ilan 3%0Ason ilan: İlan: Diyarın Efsanesi%0Ahepsi bitti: true, görev 100/100%0Abaşarım: 8%0Amenüler, dil ve pil denendi%0Abayılınca altın geri geldi: tamam%0Ailan ödülü ikiye katlandı: tamam%0Agünlük hediye altını: tamam%0Agünlük hediye iksiri: tamam%0Ahediyeden iki tane kaldı: tamam%0Agünde üçten fazla hediye yok: tamam%0Aaltın yetmeyince pencere: tamam%0Aeksik altın tamamlandı: tamam%0Aeksik odun tamamlandı: tamam%0Aeksik taş tamamlandı: tamam%0Aev reklamdan sonra yükseldi: tamam%0Aeksik üretim malzemesi tamamlandı: tamam%0Agörev odunu: tamam%0Agörev altını ikiye katlandı: tamam%0Amağara iksiri: tamam%0Aboss ganimeti penceresi: tamam%0Aboss altını ikiye katlandı: tamam%0Aödüllü geçiş yüklendi: tamam%0A5 dakika dolmadan çıkmaz: tamam%0AGeç deyince reklam açılmaz: tamam%0Aödüllü geçiş altını: tamam%0Adağ eteğinde 6 nokta denendi%0Adağ eteğinde takılma yok: tamam%0Adurağan nesne: 108, kapatılan iş kare başına en az 56 mikrosaniye%0Asahnede ağaç ve kaya var: tamam%0Aağaç ve kayalar boşta: tamam%0Aeski ağaç kaydı silindi: tamam%0Ayeni ağaç kaydı duruyor: tamam%0Aanalog yerinde duruyor: tamam%0Aanalog tam hızda: tamam%0Abozuk kayıt yedekten açıldı: tamam%0Akayıt yeniden sağlam: tamam%0Auzak ilan: go%0ASabri'nin işareti ilanda görünüyor: tamam%0Auzak hedef değişti: tamam%0Ayol araması bitti: tamam%0Adururken yeniden arama yok: tamam%0Ainşaata yardım: tamam%0Austa çalışıyor: tamam%0Austa yürüdü: 0%0Abiten yeni ev: tamam%0Aköy nüfusu: tamam%0Ayeni ev geçilmez: tamam%0Aköylüler: ev içinde görülen 22, düz geçen 146 (1560 örnek)%0Aköy canlandırma: kare başına 149 mikrosaniye%0Aköy kaydı: tamam%0Akıyı fark edildi: tamam%0Akayık yok uyarısı: tamam%0Adükkânda kare hızı düşmüyor: tamam%0Aduyuru sayısı 33, en geniş satır 315 / 360%0Aduyuru yazıları bulundu: tamam%0Ayazılar ekrana sığıyor: tamam%0Ayağmur görünüyor: tamam%0Ayağmur bitince gizleniyor: tamam%0Adükkân kartı açık: tamam%0Adükkân sekmesi değişti: tamam%0Adükkân kartı kapandı: tamam%0Amenü açılırken tam hız: tamam%0Aduraklatma düğmeleri: tamam%0Aayarlar sayfası: tamam%0Amenüde beklerken 30: tamam%0Açantaya sığan: tamam%0Açanta sınırı: tamam%0Adolu çantaya girmez: tamam%0Afazlalık silinmez: tamam%0Aaltıncı kalp: tamam%0Ayedinci kalp yok: tamam%0Aen çok 6 kalp: tamam%0Aslime, silah 0: 4 vuruş (can 80, hasar 21)%0Aslime, silah 1: 4 vuruş (can 82, hasar 22)%0Aslime, silah 2: 4 vuruş (can 82, hasar 23)%0Aslime, silah 3: 4 vuruş (can 82, hasar 22)%0Aslime, silah 4: 4 vuruş (can 86, hasar 24)%0Aslime, silah 5: 4 vuruş (can 89, hasar 26)%0Ashadow, silah 0: 5 vuruş (can 104, hasar 21)%0Ashadow, silah 1: 5 vuruş (can 106, hasar 22)%0Ashadow, silah 2: 5 vuruş (can 106, hasar 23)%0Ashadow, silah 3: 5 vuruş (can 106, hasar 22)%0Ashadow, silah 4: 5 vuruş (can 111, hasar 24)%0Ashadow, silah 5: 5 vuruş (can 115, hasar 26)%0Abat, silah 0: 3 vuruş (can 57, hasar 21)%0Abat, silah 1: 3 vuruş (can 58, hasar 22)%0Abat, silah 2: 3 vuruş (can 58, hasar 23)%0Abat, silah 3: 3 vuruş (can 58, hasar 22)%0Abat, silah 4: 3 vuruş (can 61, hasar 24)%0Abat, silah 5: 3 vuruş (can 63, hasar 26)%0Aboar, silah 0: 8 vuruş (can 150, hasar 21)%0Aboar, silah 1: 7 vuruş (can 154, hasar 22)%0Aboar, silah 2: 7 vuruş (can 155, hasar 23)%0Aboar, silah 3: 7 vuruş (can 154, hasar 22)%0Aboar, silah 4: 7 vuruş (can 161, hasar 24)%0Aboar, silah 5: 7 vuruş (can 167, hasar 26)%0Agolem, silah 0: 11 vuruş (can 211, hasar 21)%0Agolem, silah 1: 10 vuruş (can 217, hasar 22)%0Agolem, silah 2: 10 vuruş (can 217, hasar 23)%0Agolem, silah 3: 10 vuruş (can 217, hasar 22)%0Agolem, silah 4: 10 vuruş (can 226, hasar 24)%0Agolem, silah 5: 9 vuruş (can 234, hasar 26)%0Amuhafız: 46 vuruş%0Abasılı tutunca 8 vuruşta yoruldu%0Ayorulma sayısı: tamam%0Ayorulunca bırakır: tamam%0Asoluklandı: tamam%0Aslime özel saldırısı: tamam%0Ashadow özel saldırısı: tamam%0Abat özel saldırısı: tamam%0Aboar özel saldırısı: tamam%0Agolem özel saldırısı: tamam%0Akayıt okundu: tamam%0Aeski kayıt kalbi: tamam%0Akalp parası geri: tamam%0Aeski malzeme durur: tamam%0Ayenilikler penceresi: tamam%0Ayenilikler hemen kapanmaz: tamam%0A5 saniye sonra kapanır: tamam%0Ayeni sesler: tamam%0Aev görevi geldi: tamam%0Ailk uyku gündüz olur: tamam%0Aok evi gösteriyor: tamam%0Auyuyunca görev bitti: tamam%0Asonra gündüz uyunmaz: tamam%0Asıra taşta: tamam%0Asıra ev büyütmede: tamam%0Aev malzemesi çantaya sığar: tamam%0Aev büyüdü, görev hazır: tamam%0Asıra balçıkta: tamam%0Aeski görev 0: tamam%0Aeski görev 1: tamam%0Aeski görev 2: tamam%0Aeski görev 10: tamam%0AÖmrüye gözlüyor: tamam%0AÖmrüye: kip iz, hâl gozle, görülen ["kos", "gozle"], uzaklık 190, kalan 52, oyuncu (906.0, 874.0), kayık false, görev 5%0Ayaklaşınca kaçıyor: tamam%0Adüşünce konuşulur: tamam%0AÖmrüye konuştu: tamam%0AÖmrüye köye döndü: tamam%0Adünya ana ekranda: tamam%0Azemin parçaları boyandı: tamam%0Aeksik ağaç yok: tamam%0ASMOKE OK
+WARNING: 12 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 6 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
