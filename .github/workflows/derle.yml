@@ -82,9 +82,14 @@ jobs:
           sudo apt-get install -y -qq xvfb > /dev/null
           mkdir -p ekran && touch ekran/.gdignore
           export EKRAN="$PWD/ekran/s$TOHUM"
-          timeout 2400 xvfb-run -a -s "-screen 0 1200x2600x24" godot --path . --rendering-driver opengl3 --resolution 1170x2532 --fixed-fps 30 2>&1 | tee run.log | grep -E "OLCUM|ERROR" | head -80
-          grep -A2 "SCRIPT ERROR" run.log | head -20 >> ekran/s$TOHUM.txt || true
-          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"; git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q --depth 1 origin main && git worktree add -q --detach /tmp/eski FETCH_HEAD && cp olcum.gd /tmp/eski/ && cp main.gd /tmp/yeni_main.gd
+          (cd /tmp/eski && sed -i 's#load("res://smoke.gd")#load("res://olcum.gd")#; s#^\trandomize()#\tseed(21)#' main.gd && (timeout 900 godot --headless --import --path . > /dev/null 2>&1 || true))
+          for T in 1 2; do
+          (cd /tmp/eski && EKRAN=ESKI timeout 600 xvfb-run -a -s "-screen 0 1200x2600x24" godot --path . --rendering-driver opengl3 --resolution 1170x2532 2>&1 | grep OLCUM | tee -a /tmp/ab.txt || true)
+          EKRAN=YENI timeout 600 xvfb-run -a -s "-screen 0 1200x2600x24" godot --path . --rendering-driver opengl3 --resolution 1170x2532 2>&1 | grep OLCUM | tee -a /tmp/ab.txt || true
+          done
+          cp /tmp/ab.txt ekran/sv2.txt
           timeout 900 env -u EKRAN XDG_DATA_HOME=/tmp/temiz xvfb-run -a godot --path . --rendering-driver opengl3 --fixed-fps 30 --quit-after 20000 > smoke.log 2>&1 || true
           grep -E "SMOKE|HATA|SCRIPT ERROR|Parse Error|^ERROR" -A9 smoke.log | tail -260 > ekran/smoke.txt || true
           grep -A2 -E "Parse Error|SCRIPT ERROR" import.log | head -20 >> ekran/smoke.txt || true
